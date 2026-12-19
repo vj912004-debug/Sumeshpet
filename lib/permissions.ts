@@ -55,7 +55,7 @@ const viewOnly = (prefix: string) => all(prefix, ["view"]);
 const work = (prefix: string) => all(prefix, ["view", "create", "edit", "export"]);
 
 /** Cost & margin are hidden from roles that sell or deliver. */
-const COST_FIELDS = ["Item.standardCost", "Item.lastPurchaseRate", "SalesDocLine.unitCost", "SalesDocLine.marginPct", "SalesDoc.estimatedMargin", "RentalMachine.purchaseCost", "RentalContract.margin", "MaintenanceJob.cost", "Technician.dayRate"];
+const COST_FIELDS = ["Item.standardCost", "Item.lastPurchaseRate", "SalesDocLine.unitCost", "SalesDocLine.marginPct", "SalesDoc.estimatedMargin", "RentalMachine.purchaseCost", "RentalContract.margin", "MaintenanceJob.cost", "Technician.dayRate", "WorkOrder.cost", "StockLedger.value", "PurchaseDocLine.rate"];
 
 /** Sensitive fields that can be hidden per role (enforced in UI and API). */
 export const SENSITIVE_FIELDS = [
@@ -68,15 +68,18 @@ export const SENSITIVE_FIELDS = [
   { entity: "RentalContract", field: "margin", label: "Rental contract P&L" },
   { entity: "MaintenanceJob", field: "cost", label: "Maintenance job cost" },
   { entity: "Technician", field: "dayRate", label: "Technician day cost" },
+  { entity: "WorkOrder", field: "cost", label: "Work order job costing" },
+  { entity: "StockLedger", field: "value", label: "Stock value and rates" },
+  { entity: "PurchaseDocLine", field: "rate", label: "Purchase rates (POs, bills)" },
 ];
 
 export const ROLE_TEMPLATES: RoleTemplate[] = [
   { key: "owner", name: "Owner / Admin", description: "Full access to everything, including approvals and settings.", grants: [], hidden: [] },
   { key: "sales", name: "Sales", description: "Leads, quotes, customer POs, PIs and sales orders.", grants: [...work("sell"), ...work("master.customer"), ...viewOnly("master.item"), ...viewOnly("rent.fleet"), ...viewOnly("insights.reports")], hidden: COST_FIELDS },
-  { key: "production", name: "Production", description: "Work orders, BOMs, job cards and MRP.", grants: [...work("make"), ...viewOnly("sell.sales-order"), ...viewOnly("buy.stock"), ...viewOnly("master.item")], hidden: [] },
-  { key: "stores", name: "Stores", description: "GRN, stock, material issue and gate passes.", grants: [...work("buy.grn"), ...work("buy.stock"), ...viewOnly("buy.po"), ...viewOnly("master.item")], hidden: ["SalesDocLine.marginPct", "SalesDoc.estimatedMargin"] },
+  { key: "production", name: "Production", description: "Work orders, BOMs, job cards and MRP.", grants: [...all("make"), ...work("buy.indent"), ...viewOnly("sell.sales-order"), ...viewOnly("buy.stock"), ...viewOnly("buy.po"), ...viewOnly("master.item")], hidden: [] },
+  { key: "stores", name: "Stores", description: "GRN, stock, material issue and gate passes.", grants: [...work("buy.grn"), ...work("buy.stock"), ...viewOnly("buy.po"), ...viewOnly("make.work-order"), ...viewOnly("make.qc"), ...viewOnly("master.item")], hidden: ["SalesDocLine.marginPct", "SalesDoc.estimatedMargin"] },
   { key: "purchase", name: "Purchase", description: "Indents, RFQs, purchase orders and vendors.", grants: [...work("buy"), ...work("master.vendor"), ...work("master.item"), ...viewOnly("make.mrp")], hidden: ["SalesDocLine.marginPct", "SalesDoc.estimatedMargin"] },
-  { key: "qc", name: "QC", description: "Incoming, in-process and final inspection, test certificates.", grants: [...work("make.qc"), ...viewOnly("buy.grn"), ...viewOnly("make.work-order")], hidden: COST_FIELDS },
+  { key: "qc", name: "QC", description: "Incoming, in-process and final inspection, test certificates.", grants: [...all("make.qc"), ...viewOnly("buy.grn"), ...viewOnly("make.work-order")], hidden: COST_FIELDS },
   { key: "service_manager", name: "Service manager", description: "Service calls, technician scheduling, AMC and lab reports.", grants: [...all("serve"), ...work("master.customer"), ...viewOnly("master.item"), ...viewOnly("rent.fleet"), ...viewOnly("money.invoice")], hidden: COST_FIELDS },
   { key: "technician", name: "Technician", description: "Assigned jobs, site reports, readings and expense claims (PWA).", grants: [...all("serve.site-report", ["view", "create", "edit"]), ...all("serve.expense", ["view", "create"]), ...viewOnly("serve.call"), ...viewOnly("serve.schedule"), ...viewOnly("serve.equipment"), ...viewOnly("serve.lab")], hidden: COST_FIELDS },
   { key: "rental_manager", name: "Rental manager", description: "Fleet, bookings, rental contracts and rental billing.", grants: [...all("rent"), ...work("master.customer"), ...viewOnly("master.item"), ...viewOnly("serve.call"), ...viewOnly("money.invoice")], hidden: ["Item.standardCost"] },

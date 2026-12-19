@@ -7,7 +7,7 @@ export const STATUSES = [
 ] as const;
 export type DocStatus = (typeof STATUSES)[number];
 
-export const SALES_DOC_TYPES = ["QTN", "CPO", "PI", "SO", "TI"] as const;
+export const SALES_DOC_TYPES = ["QTN", "CPO", "PI", "SO", "TI", "CN"] as const;
 export type SalesDocType = (typeof SALES_DOC_TYPES)[number];
 
 export type DocAction = "submit" | "approve" | "reject" | "markSent" | "markLost" | "cancel" | "close" | "revise";
@@ -29,7 +29,7 @@ export const STATUS_LABEL: Record<DocStatus, string> = {
 export function statusLabel(docType: string, status: string): string {
   if (status === "APPROVED" && docType === "CPO") return "Accepted";
   if (status === "APPROVED" && docType === "SO") return "Confirmed";
-  if (status === "APPROVED" && docType === "TI") return "Posted";
+  if (status === "APPROVED" && (docType === "TI" || docType === "CN")) return "Posted";
   return STATUS_LABEL[status as DocStatus] ?? status;
 }
 
@@ -53,8 +53,10 @@ const ACTIONS_BY_TYPE: Record<SalesDocType, DocAction[]> = {
   CPO: ["submit", "approve", "reject", "cancel", "close"],
   PI: ["submit", "approve", "reject", "markSent", "cancel", "close"],
   SO: ["submit", "approve", "reject", "markSent", "cancel", "close"],
-  // Tax invoice: post (submit) → send; cancelled with a reason. IRN arrives with e-invoicing (Phase 3).
+  // Tax invoice: post (submit) → send; cancel only within the IRN window, otherwise a credit note.
   TI: ["submit", "approve", "reject", "markSent", "cancel"],
+  // Credit note against a posted invoice.
+  CN: ["submit", "approve", "reject", "cancel"],
 };
 
 export function canDo(docType: SalesDocType, status: string, action: DocAction): boolean {

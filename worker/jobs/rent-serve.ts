@@ -4,7 +4,7 @@ import { addMonths, monthEnd, monthStart, todayIst } from "@/lib/dates";
 import type { JobDef } from "./index";
 
 /** One context per active company, acting as "System" in the current financial year. */
-async function systemContexts(prisma: PrismaClient): Promise<ServiceCtx[]> {
+export async function systemContexts(prisma: PrismaClient): Promise<ServiceCtx[]> {
   const companies = await prisma.company.findMany({ select: { id: true } });
   const today = new Date(`${todayIst()}T00:00:00Z`);
   const out: ServiceCtx[] = [];

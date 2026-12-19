@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 import { formatINR } from "./format";
 
-export type RuleMetric = "DISCOUNT_PCT" | "GRAND_TOTAL" | "CREDIT_LIMIT" | "BELOW_FLOOR";
+export type RuleMetric = "DISCOUNT_PCT" | "GRAND_TOTAL" | "CREDIT_LIMIT" | "BELOW_FLOOR" | "OVERDUE_DAYS";
 
 export type Rule = { id: string; name: string; docType: string; metric: RuleMetric | string; threshold: Decimal.Value; approverRoleKey: string; isActive: boolean };
 
@@ -14,6 +14,8 @@ export type DocMetrics = {
   creditLimit?: Decimal.Value;
   /** lines priced below the item floor */
   belowFloorLines?: number;
+  /** days the customer's oldest unpaid invoice is past due */
+  overdueDays?: number;
 };
 
 export type Triggered = { ruleId: string; metric: string; approverRoleKey: string; reason: string };
@@ -67,6 +69,9 @@ export function evaluateRules(rules: Rule[], m: DocMetrics): Triggered[] {
         out.push({ ruleId: r.id, metric: r.metric, approverRoleKey: r.approverRoleKey, reason: `Credit exposure ${inr(exp)} exceeds the limit of ${inr(limit)} by ${inr(exp.sub(limit))}.` });
       }
     }
+    if (r.metric === "OVERDUE_DAYS" && (m.overdueDays ?? 0) > t.toNumber()) {
+      out.push({ ruleId: r.id, metric: r.metric, approverRoleKey: r.approverRoleKey, reason: `An invoice is ${m.overdueDays} days overdue (allowed ${t.toString()}).` });
+    }
     if (r.metric === "BELOW_FLOOR" && (m.belowFloorLines ?? 0) > 0) {
       out.push({ ruleId: r.id, metric: r.metric, approverRoleKey: r.approverRoleKey, reason: `${m.belowFloorLines} line(s) priced below the floor rate.` });
     }
@@ -78,5 +83,6 @@ export const METRIC_LABEL: Record<string, string> = {
   DISCOUNT_PCT: "Discount % above",
   GRAND_TOTAL: "Document value above (₹)",
   CREDIT_LIMIT: "Customer credit limit exceeded",
+  OVERDUE_DAYS: "Any invoice overdue by more than (days)",
   BELOW_FLOOR: "Rate below item floor price",
 };

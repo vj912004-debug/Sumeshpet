@@ -98,10 +98,12 @@ describe("status machines and coverage", () => {
     expect(coverageFor({ warrantyUntil: "2026-06-30", onDate: "2026-12-19", hasActiveAmc: true, isRentalMachine: false })).toBe("AMC");
     expect(coverageFor({ onDate: "2026-12-19", hasActiveAmc: false, isRentalMachine: false })).toBe("CHARGEABLE");
   });
-  it("invoices only service documents directly in Phase 2", () => {
+  it("invoices services from quotes; machines only from the sales order at dispatch", () => {
     expect(canConvert("QTN", "TI", "SERVICE")).toBe(true);
     expect(canConvert("QTN", "TI", "MACHINE")).toBe(false);
-    expect(conversionsFor("SO", "MACHINE")).toHaveLength(0);
+    expect(conversionsFor("SO", "MACHINE").map((c) => c.to)).toEqual(["TI"]);
+    expect(canConvert("TI", "CN", "MACHINE")).toBe(false);
+    expect(statusLabel("CN", "APPROVED")).toBe("Posted");
     expect(statusLabel("TI", "APPROVED")).toBe("Posted");
     expect(availableActions("TI", "APPROVED")).toEqual(["markSent", "cancel"]);
   });

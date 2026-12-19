@@ -12,6 +12,9 @@ import { BUSINESS_CONFIG, DOC_LABEL, DOC_ROUTE } from "@/lib/config";
 import { salesDocSchema, milestoneSchema, type SalesDocInput } from "@/lib/schemas/sell";
 import { BusinessError, emptyToNull, type ServiceCtx, type Tx } from "./types";
 import type { z } from "zod";
+import { onSalesDocPosted, beforeInvoiceCancel } from "./dispatch";
+import { customerExposure } from "./accounts";
+import { defaultLocation } from "./stock";
 
 const toDate = (s: string | null | undefined) => (s ? new Date(`${s}T00:00:00Z`) : null);
 
@@ -202,7 +205,7 @@ async function notifyRole(tx: Tx, companyId: string, roleKey: string, n: { title
   await tx.notification.createMany({ data: users.map((u) => ({ companyId, userId: u.id, kind: n.kind ?? "attention", title: n.title, body: n.body, href: n.href, entity: "SalesDoc", entityId: n.entityId, dueAt: new Date() })) });
 }
 
-async function docMetrics(tx: Tx, doc: { id: string; docType: string; grandTotal: Prisma.Decimal; customerId: string }) {
+async function docMetrics(tx: Tx, doc: { id: string; companyId: string; docType: string; kind: string; grandTotal: Prisma.Decimal; customerId: string }) {
   const lines = await tx.salesDocLine.findMany({ where: { docId: doc.id }, include: { item: { select: { floorPrice: true } } } });
   const sourceIds = lines.map((l) => l.sourceLineId).filter((x): x is string => !!x);
   const sources = sourceIds.length ? await tx.salesDocLine.findMany({ where: { id: { in: sourceIds } }, select: { id: true, rate: true, discountPct: true } }) : [];
@@ -212,13 +215,14 @@ async function docMetrics(tx: Tx, doc: { id: string; docType: string; grandTotal
     return { rate: l.rate.toString(), discountPct: l.discountPct.toString(), floorPrice: l.item?.floorPrice.toString() ?? null, source: src ? { rate: src.rate.toString(), discountPct: src.discountPct.toString() } : null };
   }));
   const customer = await tx.customer.findUniqueOrThrow({ where: { id: doc.customerId } });
-  // Receivables arrive with accounts (Phase 3); until then exposure = opening balance
-  // + other confirmed, not-yet-closed sales orders + this document.
-  const openSo = await tx.salesDoc.aggregate({ where: { customerId: doc.customerId, docType: "SO", id: { not: doc.id }, status: { in: ["APPROVED", "SENT", "PARTIALLY_CONVERTED"] } }, _sum: { grandTotal: true } });
-  const outstanding = new Decimal(customer.openingBalance.toString()).add(openSo._sum.grandTotal?.toString() ?? 0);
+  // Credit rule 5: ledger outstanding + this document against the limit, and the oldest overdue invoice.
+  // Rental and service invoices from billing runs are not dispatch decisions and are not held.
+  const credit = doc.docType === "SO" || (doc.docType === "TI" && doc.kind === "MACHINE");
+  const exposure = credit ? await customerExposure(tx, doc.companyId, doc.customerId) : null;
   return {
     docType: doc.docType, maxDiscountPct, carriedLines, grandTotal: doc.grandTotal.toString(),
-    creditExposure: outstanding.add(doc.grandTotal.toString()).toString(), creditLimit: customer.creditLimit.toString(), belowFloorLines,
+    creditExposure: exposure ? new Decimal(exposure.outstanding).add(doc.grandTotal.toString()).toString() : undefined,
+    creditLimit: exposure ? customer.creditLimit.toString() : undefined, overdueDays: exposure?.overdueDays ?? 0, belowFloorLines,
   };
 }
 
@@ -248,6 +252,7 @@ export async function submitDoc(ctx: ServiceCtx, docId: string, tx: Tx = prisma)
     const n = await tx.paymentMilestone.count({ where: { docId: doc.id } });
     if (!n) await resetMilestones(tx, doc.id, doc.grandTotal.toString());
   }
+  if (status === "APPROVED" && (doc.docType === "TI" || doc.docType === "CN")) await onSalesDocPosted(tx, ctx, doc.id);
   await writeAudit({ companyId: ctx.companyId, user: ctx.user, action: "status", entity: "SalesDoc", entityId: doc.id, label: `${DOC_LABEL[doc.docType]} ${no}`, before: { status: doc.status }, after: { status, ...(triggered.length ? { approvalNeeded: triggered.map((t) => t.reason).join(" ") } : {}), ...(metrics.carriedLines ? { approvedPriceCarried: `${metrics.carriedLines} line(s) keep the price approved on the source document` } : {}) } }, tx);
   return { status, triggered };
 }
@@ -274,6 +279,7 @@ export async function decideApproval(ctx: ServiceCtx & { roleKey: string }, requ
     if (newStatus !== doc.status) {
       await tx.salesDoc.update({ where: { id: doc.id }, data: { status: newStatus, ...(newStatus === "APPROVED" ? { approvedById: ctx.user?.id, approvedAt: new Date() } : {}) } });
       if (newStatus === "APPROVED" && doc.docType === "SO" && !(await tx.paymentMilestone.count({ where: { docId: doc.id } }))) await resetMilestones(tx, doc.id, doc.grandTotal.toString());
+      if (newStatus === "APPROVED" && (doc.docType === "TI" || doc.docType === "CN")) await onSalesDocPosted(tx, ctx, doc.id);
     }
     if (req.requestedById) {
       await tx.notification.create({
@@ -298,6 +304,7 @@ export async function docAction(ctx: ServiceCtx, docId: string, action: Exclude<
       if (liveChildren) throw new BusinessError("Cancel the documents created from this one first.");
     }
     const status = nextStatus(doc.docType as SalesDocType, doc.status, action);
+    if (action === "cancel" && (doc.docType === "TI" || doc.docType === "CN")) await beforeInvoiceCancel(tx, ctx, doc.id, reason!);
     await tx.salesDoc.update({
       where: { id: doc.id },
       data: {
@@ -420,6 +427,10 @@ export async function convertDoc(ctx: ServiceCtx, sourceId: string, target: Sale
       },
     });
     if (target === "SO") await resetMilestones(tx, created.id, totals.grandTotal);
+    if (target === "TI" && src.kind === "MACHINE") {
+      const fg = await defaultLocation(tx, ctx.companyId, "FG");
+      if (fg) await tx.salesDoc.update({ where: { id: created.id }, data: { locationId: fg.id } });
+    }
     await tx.documentLink.create({ data: { companyId: ctx.companyId, parentType: src.docType, parentId: src.id, parentNo: docDisplayNo(src), childType: target, childId: created.id, childNo: docNo } });
 
     const after = await getBalances(src.id, tx);

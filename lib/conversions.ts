@@ -12,8 +12,9 @@ export type ConvertTarget = SalesDocType;
 export type Conversion = { to: ConvertTarget; label: string; /** limit to these document kinds */ kinds?: string[] };
 
 /**
- * Service documents can be invoiced directly (Phase 2). Machine invoices come from
- * dispatch with e-invoicing in Phase 3; rental invoices come from the rental billing run.
+ * Service documents can be invoiced directly. Machine invoices are made from the sales order
+ * at dispatch (stock out of finished goods + e-invoice); rental invoices come from the billing run.
+ * Credit notes are raised against a posted invoice, not through conversion.
  */
 const SERVICE_INVOICE: Conversion = { to: "TI", label: "Create tax invoice", kinds: ["SERVICE"] };
 
@@ -31,8 +32,9 @@ export const CONVERSIONS: Record<"LEAD" | SalesDocType, Conversion[]> = {
     SERVICE_INVOICE,
   ],
   PI: [{ to: "SO", label: "Convert to sales order" }],
-  SO: [SERVICE_INVOICE],
+  SO: [{ to: "TI", label: "Create tax invoice", kinds: ["SERVICE", "MACHINE"] }],
   TI: [],
+  CN: [],
 };
 
 /** Conversions open to a document of this type and kind. */

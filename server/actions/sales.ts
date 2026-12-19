@@ -9,6 +9,8 @@ import { canAccessDoc } from "@/lib/doc-access";
 import type { z } from "zod";
 import type { milestoneSchema, SalesDocInput } from "@/lib/schemas/sell";
 import type { SalesDocType } from "@/lib/doc-status";
+import { decidePurchaseApproval } from "../services/purchases";
+import { PURCHASE_DOC_TYPES, PURCHASE_MODULE, PURCHASE_ROUTE, type PurchaseDocType } from "@/lib/purchase";
 import { run, serviceCtx, type ActionResult } from "./_util";
 
 async function docOf(id: string, companyId: string) {
@@ -61,7 +63,17 @@ export async function decideApprovalAction(requestId: string, approve: boolean, 
     const me = await requireUser();
     const req = await prisma.approvalRequest.findFirst({ where: { id: requestId, companyId: me.companyId } });
     if (!req) throw new BusinessError("Approval request not found.");
-    const user = await requirePermission(DOC_MODULE[req.docType]!, "approve");
+    if ((PURCHASE_DOC_TYPES as readonly string[]).includes(req.docType)) {
+      const user = await requirePermission(PURCHASE_MODULE[req.docType as PurchaseDocType], "approve");
+      const ctx = await serviceCtx(user);
+      await prisma.$transaction((t) => decidePurchaseApproval({ ...ctx, roleKey: user.roleKey }, requestId, approve, comment, t), { timeout: 30000 });
+      revalidatePath(`${PURCHASE_ROUTE[req.docType as PurchaseDocType]}/${req.docId}`);
+      revalidatePath(PURCHASE_ROUTE[req.docType as PurchaseDocType]);
+      revalidatePath("/today");
+      return undefined;
+    }
+    const doc = await prisma.salesDoc.findUnique({ where: { id: req.docId }, select: { kind: true } });
+    const user = await requirePermission(docModule(req.docType, doc?.kind), "approve");
     const ctx = await serviceCtx(user);
     await decideApproval({ ...ctx, roleKey: user.roleKey }, requestId, approve, comment);
     revalidateDoc(req.docType, req.docId);

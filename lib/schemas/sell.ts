@@ -28,7 +28,7 @@ export const docLineSchema = z.object({
 
 export const salesDocSchema = z.object({
   id: z.string().optional(),
-  docType: z.enum(["QTN", "CPO", "PI", "SO", "TI"]),
+  docType: z.enum(["QTN", "CPO", "PI", "SO", "TI", "CN"]),
   kind: z.enum(["MACHINE", "SERVICE", "RENTAL"]).default("MACHINE"),
   docDate: isoDate,
   customerId: z.string().min(1, "Pick a customer"),

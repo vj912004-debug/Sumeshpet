@@ -44,6 +44,7 @@ export const DOC_MODULE: Record<string, string> = {
   PI: "sell.proforma",
   SO: "sell.sales-order",
   TI: "money.invoice",
+  CN: "money.invoice",
 };
 
 /** Permission module of a document; invoices follow the business line they bill. */
@@ -63,6 +64,16 @@ export const DOC_ROUTE: Record<string, string> = {
   SC: "/serve/calls",
   AMC: "/serve/amc",
   LAB: "/serve/lab",
+  CN: "/money/credit-notes",
+  WO: "/make/work-orders",
+  TC: "/make/qc",
+  IND: "/buy/indents",
+  RFQ: "/buy/rfqs",
+  PO: "/buy/purchase-orders",
+  GRN: "/buy/grn",
+  BILL: "/buy/bills",
+  RCPT: "/money/receipts",
+  PAY: "/money/payments",
 };
 
 export const DOC_LABEL: Record<string, string> = {
@@ -76,6 +87,16 @@ export const DOC_LABEL: Record<string, string> = {
   SC: "Service call",
   AMC: "AMC contract",
   LAB: "Lab report",
+  CN: "Credit note",
+  WO: "Work order",
+  TC: "Test certificate",
+  IND: "Indent",
+  RFQ: "Request for quote",
+  PO: "Purchase order",
+  GRN: "Goods receipt",
+  BILL: "Purchase bill",
+  RCPT: "Receipt",
+  PAY: "Vendor payment",
 };
 
 export const KIND_LABEL: Record<string, string> = { MACHINE: "Machine sale", SERVICE: "Service", RENTAL: "Rental" };

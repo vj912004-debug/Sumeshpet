@@ -153,3 +153,12 @@ describe("bank reconciliation", () => {
     expect(guessParty("NEFT CR GUJARAT POWER TRANSMISSION", [{ id: "a", name: "Demo Steel Works Ltd" }, { id: "b", name: "Demo Gujarat Power Transmission Ltd" }])?.id).toBe("b");
   });
 });
+
+import { evaluateRules } from "@/lib/approvals";
+describe("credit rule 5: overdue invoices hold dispatch", () => {
+  const rule = { id: "r", name: "Overdue", docType: "TI", metric: "OVERDUE_DAYS", threshold: "30", approverRoleKey: "owner", isActive: true };
+  it("holds when an invoice is overdue beyond the allowed days", () => {
+    expect(evaluateRules([rule], { docType: "TI", maxDiscountPct: 0, grandTotal: 100, overdueDays: 45 })).toHaveLength(1);
+    expect(evaluateRules([rule], { docType: "TI", maxDiscountPct: 0, grandTotal: 100, overdueDays: 30 })).toHaveLength(0);
+  });
+});
