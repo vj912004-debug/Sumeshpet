@@ -1,4 +1,4 @@
-# Architecture (Phase 1)
+# Architecture (Phase 2)
 
 ## Layers
 - **`lib/`** holds pure, unit-tested domain logic with no database access: `tax.ts` (GST split, line and document totals), `conversions.ts` (what converts into what, remaining balances), `doc-status.ts` (status machine, type-specific labels), `approvals.ts` (rule matching), `configurator.ts`, `gstin.ts`, `format.ts`, plus the zod schemas in `lib/schemas/*`, shared by forms and the server.
@@ -39,8 +39,18 @@ Unchanged from Phase 0:
 - Branch/FY working context stored in a cookie.
 - pg-boss worker with schedules in Asia/Kolkata.
 
+## Rent + Serve (Phase 2)
+- **Availability**: `RentalBooking` rows (contract hires and maintenance blocks) are the single source for clashes. `lib/availability` finds overlaps and the next free date; the same check runs in the editor, on the timeline and inside the confirm/extend transaction.
+- **Rental billing**: `lib/rental-billing` is pure. Rent runs from dispatch to return, months are pro-rata by days, and the minimum period is charged once (`minChargeBilled`). Each line keeps `billedUpTo`, so a period is never invoiced twice. Extensions are `RentalAmendment` rows; the original contract dates never change.
+- **Service calls**: coverage and SLA due times are computed on create (`lib/sla`). The response SLA is met at arrival (start of visit or site report), not at scheduling. Visits are job cards; the site report closes a visit.
+- **Oil**: `OilTestParameter` holds the limits; `lib/oil` turns readings into pass/watch/fail and a recommendation. The latest verdict is cached on the equipment for alerts and list filters.
+- **AMC**: `lib/amc` generates the visit schedule and billing periods. The daily job raises calls for due visits, drafts period invoices and a renewal quotation 30 days before expiry.
+- **Technician PWA**: `/tech` is a client app over `/api/tech/jobs` and `/api/tech/sync`. `public/sw.js` caches the shell and the job list. The outbox (IndexedDB, `lib/tech-outbox` for ordering) sends arrivals first and one report per batch. The server is idempotent on the client id and accepts only visits assigned to the signed-in technician.
+- **Jobs (Asia/Kolkata)**: `rental-monthly-invoices` (1st, 06:00), `rental-daily-fleet` (idle and overdue flags, 06:10), `amc-daily` (06:20), `service-sla-alerts` (hourly).
+- **QR**: each fleet machine and equipment has an unguessable `qrToken`. `/q/[token]` is public and only creates a rate-limited request.
+
 ## Not yet built
-- Rent, Serve, Make, Buy, Money (Phases 2–3).
+- Make, Buy, Money (Phase 3).
 - E-invoice and e-way bill.
 - Real e-mail/WhatsApp sending (today: a wa.me link and a mailto draft).
 - The AI assistant (Phase 5).

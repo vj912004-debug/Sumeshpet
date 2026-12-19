@@ -15,7 +15,7 @@ import { Field } from "@/components/ui/field";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { DL, SectionTitle } from "@/components/records/record-extras";
 import { useAction } from "@/components/ui/use-action";
-import { FilterChips, ReasonDialog } from "./common";
+import { FilterChips, ReasonDialog, useNewParam } from "./common";
 import { EXPENSE_KIND_LABEL, EXPENSE_STATUS_LABEL } from "@/lib/rent-serve";
 import { todayIst } from "@/lib/dates";
 import { formatDate, formatINR } from "@/lib/format";
@@ -33,7 +33,7 @@ const FILTERS: { key: string; label: string; match: (r: ExpenseRow) => boolean }
 export function ExpenseList({ data, canCreate }: { data: ExpenseData; canCreate: boolean }) {
   const { selectedId, select } = useSplitSelection();
   const [filter, setFilter] = React.useState(data.approver ? "pending" : "all");
-  const [create, setCreate] = React.useState(false);
+  const [create, setCreate] = useNewParam(canCreate);
   const f = FILTERS.find((x) => x.key === filter)!;
   const rows = React.useMemo(() => data.rows.filter(f.match), [data.rows, f]);
   const selected = data.rows.find((r) => r.id === selectedId) ?? null;

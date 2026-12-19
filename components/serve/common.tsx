@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
 import { Loader2 } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Dialog, DialogContent } from "@/components/ui/overlay";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -53,3 +54,18 @@ export function useForm<T extends Record<string, unknown>>(initial: T) {
 
 /** Verdict chip colours for oil results. */
 export const VERDICT_TONE: Record<string, string> = { PASS: "text-success", WARN: "text-accent-text", FAIL: "text-danger" };
+
+/** Open-state for a "create" dialog that also opens from a `?new=1` deep link (command palette). */
+export function useNewParam(allowed: boolean): [boolean, (open: boolean, then?: string) => void] {
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const [open, setOpen] = React.useState(allowed && params.get("new") === "1");
+  /** `then` is where to go after closing (one navigation, so it can't race the `?new=1` clean-up). */
+  const set = React.useCallback((o: boolean, then?: string) => {
+    setOpen(o);
+    if (then) router.replace(then);
+    else if (!o && params.get("new")) router.replace(pathname);
+  }, [params, router, pathname]);
+  return [open, set];
+}

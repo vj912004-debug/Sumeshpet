@@ -4,8 +4,8 @@
 |---|---|---|
 | 0 | Foundation: repo, Docker, core schema, auth, RBAC, audit, number series, Control Room shell, `/design` | ✅ Done |
 | 1 | Masters (GSTIN validation, duplicate checks), document engine (numbering, status machine, links, convert, chain strip, next actions), tax engine, Lead → Quote (configurator) → Customer PO → PI → SO, approvals, PDFs, Excel import | ✅ Done |
-| 2 | Rent (fleet board, Gantt, clash detection, auto invoicing) + Serve (calls, technician PWA offline, site reports, oil readings and trends, lab reports, AMC scheduler) | Next |
-| 3 | Make (BOM, WO, MRP, job cards, QC, test certs, costing) + Buy (indent → PO → GRN → bill) + Dispatch (TI, e-invoice, e-way bill sandbox) + Money (accounts, bank reco, GST, P&L by business line) | |
+| 2 | Rent (fleet board, Gantt, clash detection, auto invoicing) + Serve (calls, technician PWA offline, site reports, oil readings and trends, lab reports, AMC scheduler) | ✅ Done |
+| 3 | Make (BOM, WO, MRP, job cards, QC, test certs, costing) + Buy (indent → PO → GRN → bill) + Dispatch (TI, e-invoice, e-way bill sandbox) + Money (accounts, bank reco, GST, P&L by business line) | Next |
 | 4 | Platform: owner cockpit, customer portal, HR/payroll, print designer, STERP import, Tally export, notification centre, WhatsApp | |
 | 5 | AI assistant (read-only tools, drafts only), bill scan, owner briefing | |
 

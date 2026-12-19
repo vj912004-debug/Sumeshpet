@@ -38,9 +38,10 @@ export function CallList({ rows, preview, customers, equipment, onHire, canCreat
   const [newOpen, setNewOpen] = React.useState(!!prefill && canCreate);
   const f = FILTERS.find((x) => x.key === filter)!;
   const data = React.useMemo(() => rows.filter(f.match), [rows, f]);
+  const saved = React.useRef(false);
   const closeNew = (o: boolean) => {
     setNewOpen(o);
-    if (!o && params.get("new")) router.replace("/serve/calls");
+    if (!o && !saved.current && params.get("new")) router.replace("/serve/calls");
   };
   const columns = React.useMemo<ColumnDef<CallRow, unknown>[]>(() => [
     { accessorKey: "docNo", header: "Call", size: 130, cell: ({ getValue }) => <span className="font-mono text-xs">{String(getValue())}</span> },
@@ -63,7 +64,7 @@ export function CallList({ rows, preview, customers, equipment, onHire, canCreat
         detailTitle={preview && <span className="font-mono">{preview.call.docNo}</span>}
         detail={preview && preview.call.id === selectedId ? <CallView key={preview.call.id} data={preview} compact /> : null}
       />
-      {canCreate && <NewCallDialog open={newOpen} onOpenChange={closeNew} customers={customers} equipment={equipment} onHire={onHire} prefill={prefill ?? undefined} onSaved={(id) => { router.replace(`/serve/calls?id=${id}`); }} />}
+      {canCreate && <NewCallDialog open={newOpen} onOpenChange={closeNew} customers={customers} equipment={equipment} onHire={onHire} prefill={prefill ?? undefined} onSaved={(id) => { saved.current = true; router.replace(`/serve/calls?id=${id}`); }} />}
     </>
   );
 }

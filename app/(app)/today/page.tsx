@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { AlarmClock, ArrowRight, CalendarCheck2, CheckCircle2, Clock, FileCheck2, Truck, Wrench } from "lucide-react";
+import { AlarmClock, ArrowRight, CalendarCheck2, CheckCircle2, Clock, FileCheck2, HardHat, Truck, Wrench } from "lucide-react";
+import { loadDesks } from "@/server/queries/today";
 import { requireUser } from "@/server/session";
 import { prisma } from "@/server/db";
 import { getWorkingContext } from "@/server/context";
@@ -23,7 +24,9 @@ function greeting() {
 }
 
 const VERB: Record<string, string> = { create: "created", update: "updated", status: "changed status of", convert: "converted", cancel: "cancelled", approve: "approved", reject: "rejected", attach: "attached a file to", detach: "removed a file from", import: "imported", print: "printed", send: "sent", delete: "deleted" };
-const ENTITY_NAME: Record<string, string> = { SalesDoc: "document", Customer: "customer", Item: "item", Vendor: "vendor", Lead: "lead", User: "user" };
+const ENTITY_NAME: Record<string, string> = { SalesDoc: "document", Customer: "customer", Item: "item", Vendor: "vendor", Lead: "lead", User: "user", RentalMachine: "rental machine", RentalContract: "rental contract", RentalChallan: "challan", ServiceCall: "service call", ServiceVisit: "visit", SiteReport: "site report", LabReport: "lab report", CustomerEquipment: "equipment", AmcContract: "AMC", ExpenseClaim: "expense claim", Technician: "technician" };
+const DESK_ICON = { rent: Truck, serve: Wrench, tech: HardHat } as const;
+const TONE_TEXT = { danger: "text-danger", attention: "text-accent-text", info: "text-info", neutral: "text-subtle" } as const;
 const KIND_ICON = { overdue: AlarmClock, attention: Clock, success: CheckCircle2, info: CalendarCheck2 } as const;
 
 export default async function TodayPage() {
@@ -58,10 +61,7 @@ export default async function TodayPage() {
       ? prisma.lead.count({ where: { companyId: user.companyId, stage: { notIn: ["WON", "LOST"] }, nextFollowUpAt: { lte: now }, ...(isOwner ? {} : { ownerId: user.id }) } })
       : Promise.resolve(0),
   ]);
-  const desks = [
-    { module: "rent.fleet", icon: Truck, title: "Rental returns due", phase: 2 },
-    { module: "serve.call", icon: Wrench, title: "Service visits today", phase: 2 },
-  ].filter((d) => can(user.permissions, d.module));
+  const { desks, cockpit } = await loadDesks(user);
 
   return (
     <div className="mx-auto w-full max-w-6xl">
@@ -80,18 +80,18 @@ export default async function TodayPage() {
         <section aria-label="Owner cockpit preview" className="mb-5">
           <div className="mb-2 flex items-center gap-2">
             <h2 className="text-sm font-semibold">Cockpit</h2>
-            <Badge tone="attention">Sample figures · live from Phase 4</Badge>
+            <Badge tone="attention">Sales figures are samples until Phase 4</Badge>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <StatTile label="Order book" value={formatINRCompact(48600000)} delta={8.4} trend={[31, 34, 33, 38, 41, 44, 48.6]} />
             <StatTile label="Receivables > 60 days" value={formatINRCompact(3240000)} delta={-3.1} tone="danger" trend={[4.1, 3.9, 3.7, 3.6, 3.5, 3.3, 3.24]} />
-            <StatTile label="Fleet on rent" value="11 / 14" deltaLabel="machines" tone="attention" trend={[7, 8, 9, 9, 10, 12, 11]} />
-            <StatTile label="Open service calls" value="6" tone="success" trend={[9, 8, 8, 7, 7, 6, 6]} />
+            <Link href="/rent/fleet" className="rounded-lg focus-visible:outline-2"><StatTile label="Fleet on rent · live" value={`${cockpit?.onRent ?? 0} / ${cockpit?.fleet ?? 0}`} deltaLabel="machines" tone="attention" /></Link>
+            <Link href="/serve/calls" className="rounded-lg focus-visible:outline-2"><StatTile label="Open service calls · live" value={String(cockpit?.openCalls ?? 0)} tone="success" /></Link>
           </div>
         </section>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card>
           <CardHeader>
             <CardTitle>My day</CardTitle>
@@ -161,20 +161,44 @@ export default async function TodayPage() {
               </CardContent>
             </Card>
           )}
-          {desks.length > 0 && (
-            <Card>
-              <CardHeader><CardTitle>Your desk</CardTitle></CardHeader>
-              <CardContent className="space-y-2">
-                {desks.map((d) => (
-                  <div key={d.module} className="flex items-center gap-3 rounded-md border border-dashed border-border-strong px-3 py-2">
-                    <d.icon className="size-4 text-muted" />
-                    <span className="flex-1 text-sm">{d.title}</span>
-                    <span className="text-[11px] text-subtle">Phase {d.phase}</span>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
+          {desks.map((d) => {
+            const Icon = DESK_ICON[d.key];
+            return (
+              <Card key={d.key} data-testid={`desk-${d.key}`}>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2"><Icon className="size-4 text-muted" />{d.title}</CardTitle>
+                  {d.key === "tech" && <Link href="/tech" className="text-xs font-medium text-accent-text hover:underline">Open app</Link>}
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {d.counts.length > 0 && (
+                    <div className="grid grid-cols-2 gap-2">
+                      {d.counts.map((c) => (
+                        <Link key={c.label} href={c.href} className="rounded-md border border-border px-2.5 py-1.5 hover:bg-surface-2">
+                          <span className={cn("block font-mono text-lg font-semibold tabular-nums", c.value > 0 ? TONE_TEXT[c.tone] : "text-subtle")}>{c.value}</span>
+                          <span className="block text-[11px] text-muted">{c.label}</span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                  {d.items.length === 0 ? (
+                    <p className="text-sm text-muted">{d.key === "rent" ? "No dispatches or returns due this week." : d.key === "serve" ? "No visits due today." : "No jobs planned for the next few days."}</p>
+                  ) : (
+                    <ul className="space-y-0.5">
+                      {d.items.map((it) => (
+                        <li key={it.key}>
+                          <Link href={it.href} className="flex items-start gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-surface-2">
+                            <span className={cn("mt-1.5 size-1.5 shrink-0 rounded-full bg-current", TONE_TEXT[it.tone])} aria-hidden />
+                            <span className="min-w-0 flex-1"><span className="block truncate">{it.label}</span><span className="block truncate text-xs text-muted">{it.sub}</span></span>
+                            {it.date && <span className={cn("font-mono text-xs", it.tone === "danger" ? "text-danger" : "text-subtle")}>{formatDate(it.date)}</span>}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
           <Card>
             <CardHeader><CardTitle>Recent activity</CardTitle></CardHeader>
             <CardContent>

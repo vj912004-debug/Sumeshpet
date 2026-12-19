@@ -18,7 +18,7 @@ import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { Combobox } from "@/components/ui/combobox";
 import { Attachments, DL, HistoryList, SectionTitle } from "@/components/records/record-extras";
 import { useAction } from "@/components/ui/use-action";
-import { FilterChips, ReasonDialog } from "./common";
+import { FilterChips, ReasonDialog, useNewParam } from "./common";
 import { AMC_STATUS_LABEL, AMC_VISIT_LABEL, CALL_KIND_LABEL, CALL_STATUS_LABEL } from "@/lib/rent-serve";
 import { FREQUENCY_LABEL, type BillingFrequency } from "@/lib/amc";
 import { statusLabel } from "@/lib/doc-status";
@@ -40,7 +40,7 @@ export function AmcList({ rows, preview, customers, equipment, canCreate }: { ro
   const router = useRouter();
   const { selectedId, select } = useSplitSelection();
   const [filter, setFilter] = React.useState("active");
-  const [create, setCreate] = React.useState(false);
+  const [create, setCreate] = useNewParam(canCreate);
   const f = FILTERS.find((x) => x.key === filter)!;
   const data = React.useMemo(() => rows.filter(f.match), [rows, f]);
   const columns = React.useMemo<ColumnDef<AmcRow, unknown>[]>(() => [
@@ -63,7 +63,7 @@ export function AmcList({ rows, preview, customers, equipment, canCreate }: { ro
         detailTitle={preview && <span className="font-mono">{preview.amc.docNo}</span>}
         detail={preview && preview.amc.id === selectedId ? <AmcView key={preview.amc.id} data={preview} /> : null}
       />
-      {create && <AmcDialog customers={customers} equipment={equipment} onClose={() => setCreate(false)} onSaved={(id) => { setCreate(false); router.replace(`/serve/amc?id=${id}`); }} />}
+      {create && <AmcDialog customers={customers} equipment={equipment} onClose={() => setCreate(false)} onSaved={(id) => setCreate(false, `/serve/amc?id=${id}`)} />}
     </>
   );
 }

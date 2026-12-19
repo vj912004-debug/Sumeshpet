@@ -217,7 +217,7 @@ async function main() {
   const accounts = userIds["accounts@demo.sumesh.local"]!;
   await prisma.notification.createMany({
     data: [
-      N(owner, "info", "Daily briefing ready", "3 orders won, ₹42.6 L collected, 11 of 14 machines on rent", "/today", at(0, 9)),
+      N(owner, "info", "Daily briefing ready", "3 orders won, ₹42.6 L collected, 2 rental returns this week", "/today", at(0, 9)),
       N(accounts, "attention", "Payments due today", "4 vendor bills · ₹6.8 L (TDS 194C applies to 2)", "/money/payments", at(0, 12)),
       N(accounts, "overdue", "Receivable overdue 90+ days", "Demo Cables Ltd · ₹8.2 L", "/money/receipts", at(-3, 10)),
     ],

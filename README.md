@@ -2,7 +2,7 @@
 
 Cloud ERP + CRM for **Sumesh Petroleum Pvt Ltd**, covering manufacturing, service and rental of transformer oil filtration plants. It replaces STERP.
 
-> Status: **Phase 1: Masters + Sell** (see `CHANGELOG.md`). The phase plan is in `docs/ROADMAP.md`.
+> Status: **Phase 2: Rent + Serve** (see `CHANGELOG.md`). The phase plan is in `docs/ROADMAP.md`.
 
 ## Quick start (local)
 
@@ -26,6 +26,13 @@ Sign in as `owner@demo.sumesh.local` / `Demo@1234`. Other roles use the same pas
 3. Sign in as `owner@…`. The quote is on **Today**; open it and click **Approve**.
 4. Back as sales: **Convert to proforma** → **Save & submit**, then **Convert to sales order**. The chain strip shows every linked document; **PDF** prints any of them.
 5. **Settings → Import** loads customers/items/vendors from Excel (download the template first).
+
+## Try rent and serve (demo data)
+
+1. **Rent**: sign in as `rental@…`. **Rent → Contracts → New**: pick a customer and dates, then pick *SP-RF-2102*. The clash message names the next free date. Switch to a free machine, **Save draft**, **Confirm & book machines**, then **Dispatch** (tick the pre-dispatch checklist). **Rent → Timeline** shows the hire; drag its end to extend. **Rent → Billing** drafts the month's invoices.
+2. **Serve**: sign in as `service@…`. **Serve → Service calls → Log call**, then **Schedule a visit**: the best free technician is suggested.
+3. **Technician app**: on a phone (or a narrow window) sign in as `technician@…` and open `/tech`. Start a job, turn the network off, fill the wizard and submit. The report waits in the outbox and is filed when you are back online.
+4. As `service@…`, **Serve → Site reports → Verify report**. Oil trends are under **Serve → Equipment**; scan a QR sticker (or open `/q/<token>`) to raise a request without signing in.
 
 ## Docker
 
@@ -51,9 +58,9 @@ docker compose run --rm seed   # optional demo data
 ## Layout
 
 ```
-app/          routes: (auth)/login, (app)/today, sell/*, buy/items|vendors, settings/*, design, [...slug] (later phases), api/{auth,docs,attachments,import}
+app/          routes: (auth)/login, (app)/today, sell/*, rent/*, serve/*, buy/items|vendors, settings/*, design, [...slug] (later phases), tech (technician PWA), q/[token] (public QR), api/{auth,docs,attachments,import,rent,serve,tech,public}
 components/   ui/ (design system), shell/ (rail, top bar, ⌘K, split view), theme/
-lib/          pure domain logic: format (INR/IST), fy, number-series, gstin, tax, conversions, doc-status, approvals, configurator, import, permissions, nav, schemas
+lib/          pure domain logic: format (INR/IST), fy, number-series, gstin, tax, conversions, doc-status, approvals, configurator, import, permissions, nav, schemas, availability, rental billing, oil, sla, amc, tech-suggest, tech-outbox
 server/       db, auth, session/permission guards, audit, number series, services (business logic), actions (thin wrappers), queries (page loaders), pdf, storage
 prisma/       schema, migrations, seed
 worker/       pg-boss worker + job registry

@@ -15,7 +15,7 @@ import { Input, NativeSelect } from "@/components/ui/input";
 import { Combobox } from "@/components/ui/combobox";
 import { Attachments, DL, HistoryList, SectionTitle } from "@/components/records/record-extras";
 import { useAction } from "@/components/ui/use-action";
-import { FilterChips, VERDICT_TONE } from "./common";
+import { FilterChips, VERDICT_TONE, useNewParam } from "./common";
 import { OilTrend } from "./oil-trend";
 import { CALL_KIND_LABEL, CALL_STATUS_LABEL, COVERAGE_LABEL, EQUIPMENT_KIND_LABEL, AMC_STATUS_LABEL } from "@/lib/rent-serve";
 import { VERDICT_LABEL, type Verdict } from "@/lib/oil";
@@ -40,7 +40,12 @@ export function EquipmentList({ rows, preview, customers, canCreate }: { rows: E
   const router = useRouter();
   const { selectedId, select } = useSplitSelection();
   const [filter, setFilter] = React.useState(rows.some((r) => r.oilVerdict === "FAIL" && r.isActive) ? "alert" : "active");
-  const [edit, setEdit] = React.useState<EquipmentDetail["equipment"] | "new" | null>(null);
+  const [newOpen, setNewOpen] = useNewParam(canCreate);
+  const [edit, setEditState] = React.useState<EquipmentDetail["equipment"] | "new" | null>(newOpen ? "new" : null);
+  const setEdit = (v: EquipmentDetail["equipment"] | "new" | null, then?: string) => {
+    setEditState(v);
+    if (!v && (newOpen || then)) setNewOpen(false, then);
+  };
   const f = FILTERS.find((x) => x.key === filter)!;
   const data = React.useMemo(() => rows.filter(f.match), [rows, f]);
   const columns = React.useMemo<ColumnDef<EquipmentRow, unknown>[]>(() => [
@@ -61,7 +66,7 @@ export function EquipmentList({ rows, preview, customers, canCreate }: { rows: E
         detailTitle={preview && <span>{preview.equipment.name}</span>}
         detail={preview && preview.equipment.id === selectedId ? <EquipmentView key={preview.equipment.id} data={preview} onEdit={() => setEdit(preview.equipment)} /> : null}
       />
-      {edit && <EquipmentDialog equipment={edit === "new" ? null : edit} customers={customers} onClose={() => setEdit(null)} onSaved={(id) => { setEdit(null); router.replace(`/serve/equipment?id=${id}`); }} />}
+      {edit && <EquipmentDialog equipment={edit === "new" ? null : edit} customers={customers} onClose={() => setEdit(null)} onSaved={(id) => setEdit(null, `/serve/equipment?id=${id}`)} />}
     </>
   );
 }

@@ -48,7 +48,7 @@ export function NewCallDialog({ open, onOpenChange, customers, equipment, onHire
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const r = await run(() => saveCallAction({ ...v, kind: v.kind as "BREAKDOWN", priority: v.priority as "NORMAL", source: v.source as "PHONE", equipmentId: v.equipmentId || null, rentalMachineId: v.rentalMachineId || null, siteAddressId: v.siteAddressId || null, contactId: v.contactId || null }), { success: "Service call logged" });
-    if (r) { onOpenChange(false); onSaved?.(r.id); }
+    if (r) { onSaved?.(r.id); onOpenChange(false); }
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

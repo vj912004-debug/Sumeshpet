@@ -1,5 +1,74 @@
 # Changelog
 
+## Phase 2: Rent + Serve (2026-12-19)
+
+### Rent
+- **Fleet board**: every rental machine with its live state (available, reserved, on rent, in transit, maintenance, retired), location, hour meter, current hirer, idle days and utilisation. Idle machines are flagged.
+- **Timeline (Gantt)**: bookings, hires and maintenance per machine. Drag the end of a hire to extend it; the extension is saved as an amendment and never edits the original contract.
+- **Clash detection**: a booking can never overlap another booking or a maintenance block. The editor and the timeline say who holds the machine and give the next free date for the same length. The database re-checks on confirm.
+- **Rental contracts** (RC):
+  - Created directly, or from an approved rental quotation.
+  - Billing per month (pro-rata by days for part months), per week or per day, with a minimum period.
+  - Security deposit, transport and operator charges, customer PO.
+  - Place of supply is the site state.
+  - Statuses: Draft → Confirmed (machines booked) → On rent → Closed, or Cancelled with a reason.
+- **Dispatch and return challans** (RDC/RRC):
+  - Dispatch needs the pre-dispatch checklist.
+  - Return records the condition, hour meter and damage.
+  - Both print as PDFs.
+- **Automatic rental invoicing**:
+  - A monthly job (1st, 06:00 IST) drafts tax invoices from dispatch to return or period end, honouring the minimum period.
+  - Nothing is billed twice (`billedUpTo` per line).
+  - Drafts are posted from **Rent → Billing**.
+- **Deposit and damage**: receive, deduct damage (billed as a charge), refund.
+- **Contract P&L**: billed rent against transport, operator and maintenance cost. Only roles that can see cost get it.
+- **QR code per machine**: a sticker for each fleet machine and each customer transformer. Scanning opens a public page where the site can raise a service request (rate-limited, with a honeypot). For a machine on hire, the request is linked to the hirer.
+- Rental agreement PDF; invoices show the billing period.
+
+### Serve
+- **Service calls** (SC), raised by phone, e-mail, QR or from AMC:
+  - Coverage is worked out automatically: warranty, AMC, rental machine or chargeable.
+  - Response and resolution SLA by priority, with live state (on track, due soon, breached, missed). Arrival on site counts as the response.
+  - An hourly job alerts on SLAs that are about to breach.
+- **Chain**: service quote → PO → job card (visit) → site report → service invoice, shown on the Chain Strip with next actions.
+- **Technician scheduling**:
+  - A 14-day grid per technician, with a sidebar of unscheduled calls.
+  - Suggestions ranked by skill match, city and free days.
+  - Crew, returnable kit, and an explicit "allow overlap" switch.
+- **Technician app (`/tech`, installable PWA, works offline)**:
+  - Job list, then a wizard: arrive (GPS) → readings before → work and site checklist → readings after → photos (compressed on the phone) → customer signature and expenses → submit.
+  - Everything goes to an on-device outbox and syncs when the phone is back online. Arrival is sent first; reports are filed one at a time and never twice.
+- **Site reports** (SR) with readings, checklist, photos, signature and a PDF. The service manager verifies them.
+- **Oil readings and trends**:
+  - Configurable test parameters with watch and action limits (BDV, moisture, tan δ, acidity, IFT, flash point …).
+  - Pass / watch / fail verdicts and a recommendation.
+  - Per-equipment small-multiple trend charts with labelled limit lines and a table view.
+  - A failing reading raises an oil alert.
+- **Lab reports** (LAB): configurable tests, live verdicts while typing, issue/cancel, PDF.
+- **Equipment register**: customer transformers and machines we sold, warranty dates, complaint history, oil trend, QR sticker.
+- **AMC** (AMC):
+  - Created from an approved service quotation, or directly.
+  - The visit schedule is generated from the frequency.
+  - Reminders before each visit.
+  - Periodic invoices (monthly, quarterly, half-yearly, yearly, or upfront).
+  - A renewal quotation is drafted 30 days before expiry.
+- **Expense claims** (EXP) with lines, approve or reject with a reason, mark paid. Technicians see only their own claims.
+
+### Everywhere
+- **Today**: live Rental desk (returns due or overdue, dispatches due, on hire / idle / fleet counts), Service desk (visits due, open calls, SLA breaches, reports to verify, oil alerts, AMC renewals, claims to approve) and a **My jobs** card for technicians. The owner cockpit's fleet and service tiles are now live.
+- **Command palette**: create service call, rental contract, lab report, equipment, AMC and expense claim. Global search covers fleet machines, rental contracts, service calls, equipment, AMCs, lab reports and site reports.
+- **Accessibility**: form labels are now tied to their controls automatically.
+- **Seed data**: 10 fleet machines, 6 rental contracts (draft, confirmed, on rent, overdue, closed), 9 rental invoices, 7 service calls, 2 AMCs, lab reports, oil history, technicians and expense claims. All names are "Demo".
+- **Tests**:
+  - Unit tests for availability and next-free date, rental billing, oil verdicts, SLA, AMC periods, technician suggestions and the offline outbox (84 in all).
+  - Playwright: a rent flow (clash → free machine → confirm → dispatch with checklist) and a serve flow (log call → schedule → technician files offline → manager verifies).
+
+### Security
+- Every Phase 2 action checks the module permission on the server.
+- Machine purchase cost, technician day rate and contract P&L are removed in the loaders for roles without cost permission.
+- The QR page is public but can only create a request. It shows only the equipment name, serial number and owner name, never contacts, contracts or history.
+- The technician sync API accepts only visits assigned to the signed-in technician.
+
 ## Phase 1.1: Approved price carries down the chain (2026-12-19)
 - A discount or below-floor price approved on a quotation is not asked for again on the proforma or sales order, as long as that line's discount is not higher and its net rate not lower. New lines and worsened prices still go to approval. Credit-limit and order-value rules are unchanged.
 - The editor marks converted lines "approved price" or "price changed, approval rules apply".

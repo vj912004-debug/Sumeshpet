@@ -6,7 +6,8 @@ import { DOC_LABEL, DOC_MODULE, DOC_ROUTE } from "@/lib/config";
 import { canAccessDoc } from "@/lib/doc-access";
 import { statusLabel } from "@/lib/doc-status";
 import { withRevision } from "@/lib/number-series";
-import { formatINR } from "@/lib/format";
+import { formatDate, formatINR } from "@/lib/format";
+import { AMC_STATUS_LABEL, CALL_KIND_LABEL, CALL_STATUS_LABEL, CONTRACT_STATUS_LABEL } from "@/lib/rent-serve";
 
 export type SearchHit = { id: string; kind: string; title: string; subtitle?: string; href: string };
 
@@ -52,6 +53,35 @@ export async function globalSearch(q: string): Promise<SearchHit[]> {
   if (can(p, "master.vendor")) tasks.push((async () => {
     const vs = await prisma.vendor.findMany({ where: { companyId: co, OR: [{ name: contains }, { code: contains }, { gstin: contains }] }, take: 5 });
     hits.push(...vs.map((v) => ({ id: v.id, kind: "Vendor", title: v.name, subtitle: [v.code, v.gstin, v.city].filter(Boolean).join(" · "), href: `/buy/vendors?id=${v.id}` })));
+  })());
+  // Phase 2: rent and serve
+  if (can(p, "rent.fleet")) tasks.push((async () => {
+    const ms = await prisma.rentalMachine.findMany({ where: { companyId: co, OR: [{ code: contains }, { serialNo: contains }, { name: contains }] }, take: 5 });
+    hits.push(...ms.map((m) => ({ id: m.id, kind: "Fleet machine", title: `${m.code} · ${m.name}`, subtitle: `Serial ${m.serialNo} · ${m.location}`, href: `/rent/fleet?id=${m.id}` })));
+  })());
+  if (can(p, "rent.contract")) tasks.push((async () => {
+    const cs = await prisma.rentalContract.findMany({ where: { companyId: co, OR: [{ docNo: contains }, { customerName: contains }, { customerPoNo: contains }] }, orderBy: { docDate: "desc" }, take: 5 });
+    hits.push(...cs.map((c) => ({ id: c.id, kind: "Rental contract", title: `${c.docNo} · ${c.customerName}`, subtitle: `${CONTRACT_STATUS_LABEL[c.status] ?? c.status} · to ${formatDate(c.currentEndDate)}`, href: `/rent/contracts/${c.id}` })));
+  })());
+  if (can(p, "serve.call")) tasks.push((async () => {
+    const cs = await prisma.serviceCall.findMany({ where: { companyId: co, OR: [{ docNo: contains }, { customerName: contains }, { siteCity: contains }, { equipment: { serialNo: contains } }] }, orderBy: { reportedAt: "desc" }, take: 6 });
+    hits.push(...cs.map((c) => ({ id: c.id, kind: "Service call", title: `${c.docNo} · ${c.customerName}`, subtitle: `${CALL_KIND_LABEL[c.kind] ?? c.kind} · ${CALL_STATUS_LABEL[c.status] ?? c.status}`, href: `/serve/calls?id=${c.id}` })));
+  })());
+  if (can(p, "serve.equipment")) tasks.push((async () => {
+    const es = await prisma.customerEquipment.findMany({ where: { companyId: co, OR: [{ name: contains }, { serialNo: contains }, { customer: { name: contains } }] }, include: { customer: { select: { name: true } } }, take: 5 });
+    hits.push(...es.map((e) => ({ id: e.id, kind: "Equipment", title: e.name, subtitle: [e.customer.name, e.serialNo].filter(Boolean).join(" · "), href: `/serve/equipment?id=${e.id}` })));
+  })());
+  if (can(p, "serve.amc")) tasks.push((async () => {
+    const as = await prisma.amcContract.findMany({ where: { companyId: co, OR: [{ docNo: contains }, { customerName: contains }] }, orderBy: { docDate: "desc" }, take: 4 });
+    hits.push(...as.map((a) => ({ id: a.id, kind: "AMC", title: `${a.docNo} · ${a.customerName}`, subtitle: `${AMC_STATUS_LABEL[a.status] ?? a.status} · to ${formatDate(a.endDate)}`, href: `/serve/amc?id=${a.id}` })));
+  })());
+  if (can(p, "serve.lab")) tasks.push((async () => {
+    const ls = await prisma.labReport.findMany({ where: { companyId: co, OR: [{ docNo: contains }, { sampleNo: contains }, { customerName: contains }] }, orderBy: { docDate: "desc" }, take: 4 });
+    hits.push(...ls.map((l) => ({ id: l.id, kind: "Lab report", title: `${l.docNo} · ${l.customerName}`, subtitle: `Sample ${l.sampleNo}`, href: `/serve/lab?id=${l.id}` })));
+  })());
+  if (can(p, "serve.site-report")) tasks.push((async () => {
+    const rs = await prisma.siteReport.findMany({ where: { companyId: co, docNo: contains }, include: { visit: { include: { call: { select: { customerName: true } } } } }, take: 4 });
+    hits.push(...rs.map((r) => ({ id: r.id, kind: "Site report", title: `${r.docNo} · ${r.visit.call.customerName}`, href: `/serve/site-reports?id=${r.id}` })));
   })());
   await Promise.all(tasks);
 
