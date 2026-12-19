@@ -17,10 +17,13 @@ async function contractPlan(tx: Tx, contractId: string, periodFrom: string, peri
     status: l.status, dispatchedAt: asIso(l.dispatchedAt), returnedAt: asIso(l.returnedAt), billedUpTo: asIso(l.billedUpTo), minChargeBilled: l.minChargeBilled,
   }));
   const machineOf = new Map(c.lines.map((l) => [l.id, l.machine.code]));
+  // a damage is billed in the period that contains its return (or any later period)
+  const challanDates = new Map((await tx.rentalChallan.findMany({ where: { id: { in: c.damages.map((d) => d.challanId).filter((x): x is string => !!x) } }, select: { id: true, docDate: true } })).map((ch) => [ch.id, asIso(ch.docDate)!]));
+  const damages = c.damages.filter((d) => (d.challanId ? challanDates.get(d.challanId)! : asIso(d.createdAt)!) <= periodTo);
   const plan = planInvoice(
     { basis: c.billingBasis as Basis, minDays: c.minDays, transportCharges: c.transportCharges.toString(), transportBilled: c.transportBilled, operatorRequired: c.operatorRequired, operatorDayRate: c.operatorDayRate.toString() },
     lines,
-    c.damages.map((d) => ({ id: d.id, description: d.description, chargeAmount: d.chargeAmount.toString(), machineLabel: machineOf.get(d.contractLineId) ?? "" })),
+    damages.map((d) => ({ id: d.id, description: d.description, chargeAmount: d.chargeAmount.toString(), machineLabel: machineOf.get(d.contractLineId) ?? "" })),
     periodFrom, periodTo, asOf,
   );
   return { contract: c, plan };

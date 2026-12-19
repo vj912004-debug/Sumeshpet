@@ -13,6 +13,7 @@ import { DOC_TYPES } from "../lib/number-series";
 import { fyRange } from "../lib/fy";
 import { gstinCheckChar } from "../lib/gstin";
 import { seedSell } from "./seed-sell";
+import { seedRentServe } from "./seed-rent-serve";
 
 const prisma = new PrismaClient();
 const PASSWORD = "Demo@1234";
@@ -39,6 +40,32 @@ const USERS: { key: string; name: string; email: string; branch: "VAD" | "MUM" }
 ];
 
 async function wipe() {
+  // Phase 2 tables (rent + serve)
+  await prisma.oilReading.deleteMany();
+  await prisma.siteReport.deleteMany();
+  await prisma.labReport.deleteMany();
+  await prisma.expenseLine.deleteMany();
+  await prisma.expenseClaim.deleteMany();
+  await prisma.serviceVisit.deleteMany();
+  await prisma.amcVisit.deleteMany();
+  await prisma.serviceCall.deleteMany();
+  await prisma.amcEquipment.deleteMany();
+  await prisma.amcContract.deleteMany();
+  await prisma.customerEquipment.deleteMany();
+  await prisma.technician.deleteMany();
+  await prisma.oilTestParameter.deleteMany();
+  await prisma.rentalInvoiceRun.deleteMany();
+  await prisma.damageAssessment.deleteMany();
+  await prisma.rentalBooking.deleteMany();
+  await prisma.maintenanceSpare.deleteMany();
+  await prisma.maintenanceJob.deleteMany();
+  await prisma.rentalChallanLine.deleteMany();
+  await prisma.rentalChallan.deleteMany();
+  await prisma.rentalAmendment.deleteMany();
+  await prisma.rentalContractLine.deleteMany();
+  await prisma.rentalContract.deleteMany();
+  await prisma.rentalRateCard.deleteMany();
+  await prisma.rentalMachine.deleteMany();
   // Phase 1 tables first (they reference customers, items and users)
   await prisma.approvalRequest.deleteMany();
   await prisma.approvalRule.deleteMany();
@@ -190,14 +217,7 @@ async function main() {
   const accounts = userIds["accounts@demo.sumesh.local"]!;
   await prisma.notification.createMany({
     data: [
-      N(owner, "overdue", "Rental return overdue · SP-RF-2107", "Demo Transformers Pvt Ltd, Halol · due 2 days ago", "/rent/fleet", at(-2, 18)),
       N(owner, "info", "Daily briefing ready", "3 orders won, ₹42.6 L collected, 11 of 14 machines on rent", "/today", at(0, 9)),
-      N(owner, "info", "AMC renewal due in 30 days", "Demo Industrial Works · 2 transformers, 4 visits/year", "/serve/amc", at(5, 10)),
-      N(rental, "overdue", "Return overdue · SP-RF-2107", "Demo Transformers Pvt Ltd, Halol", "/rent/fleet", at(-2, 18)),
-      N(rental, "attention", "Dispatch today · SP-RF-2112 to Bharuch", "Pre-dispatch checklist pending", "/rent/contracts", at(0, 14)),
-      N(rental, "info", "Monthly rental invoices drafted", "7 contracts · review before posting", "/rent/billing", at(0, 10)),
-      N(service, "attention", "Site visit: Demo Power Utility, Bharuch", "Oil filtration · 10 MVA transformer · Demo Technician", "/serve/calls", at(0, 9)),
-      N(service, "overdue", "SLA breach risk · SC/" + cur.code + "/0129", "Response due 4 hours ago", "/serve/calls", at(-1, 13)),
       N(accounts, "attention", "Payments due today", "4 vendor bills · ₹6.8 L (TDS 194C applies to 2)", "/money/payments", at(0, 12)),
       N(accounts, "overdue", "Receivable overdue 90+ days", "Demo Cables Ltd · ₹8.2 L", "/money/receipts", at(-3, 10)),
     ],
@@ -221,6 +241,9 @@ async function main() {
   // Phase 1: masters, leads and sales documents (through the real services)
   const byEmail = (e: string) => ({ id: userIds[e]!, name: userName(e) });
   await seedSell(prisma, { company, fyId: fyCur.id, branchId: vad.id, users: { owner: byEmail("owner@demo.sumesh.local"), sales: byEmail("sales@demo.sumesh.local") } });
+
+  // Phase 2: fleet, rental contracts and invoices, service calls, AMCs, oil histories
+  await seedRentServe(prisma, { company, fyId: fyCur.id, branchId: vad.id, users: { owner: byEmail("owner@demo.sumesh.local"), rental: byEmail("rental@demo.sumesh.local"), service: byEmail("service@demo.sumesh.local"), technician: byEmail("technician@demo.sumesh.local") } });
 
   console.log(`✔ Company ${company.legalName} (${company.gstin})`);
   console.log(`✔ FY ${fyPrev.code} (closed), FY ${fyCur.code} (current)`);
