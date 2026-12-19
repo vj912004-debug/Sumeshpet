@@ -13,7 +13,7 @@ export function DialogContent({ className, children, title, description, ...prop
     <D.Portal>
       <D.Overlay className="fixed inset-0 z-50 bg-black/40 animate-fade-in" />
       <D.Content
-        className={cn("fixed left-1/2 top-[12vh] z-50 w-[min(92vw,520px)] -translate-x-1/2 rounded-lg border border-border bg-surface p-5 shadow-xl animate-fade-in focus:outline-none", className)}
+        className={cn("fixed left-1/2 top-[8vh] z-50 max-h-[84vh] overflow-y-auto w-[min(92vw,520px)] -translate-x-1/2 rounded-lg border border-border bg-surface p-5 shadow-xl animate-fade-in focus:outline-none", className)}
         {...props}
       >
         <D.Title className="text-base font-semibold">{title}</D.Title>

@@ -1,5 +1,73 @@
 # Changelog
 
+## Phase 3: Make + Buy + Dispatch + Money (2026-12-19)
+
+### Make
+- **BOM templates** per machine, two levels (plant → sub-assembly), with an alternate item and the consuming stage on each line. Every saved change raises an **ECN** (number, reason, line diff) and bumps the version. **Where-used** lists every BOM that consumes an item.
+- **Work orders** (WO), created by hand or from a machine sales order ("Create work orders" on the SO).
+  - The order BOM is copied from the template and can then be edited per order.
+  - Release assigns serial numbers and notifies stores.
+  - Statuses: Draft → Released → In progress → Completed → Closed, or Cancelled. A WO with materials issued cannot be cancelled.
+- **MRP**: open work orders against free stock and open POs. The shortages become an indent in one click.
+- **Job cards**: six stages (fabrication → machining → piping → electrical → painting → testing) on a job board. Machining and painting are outsourced by default, and any stage can be **outsourced** as job work: material goes out on a returnable gate pass and the vendor charge is recorded.
+- **QC inspections** (incoming, in-process, final) against parameter lists. A failed final inspection blocks completion.
+- **Test certificates** (TC) with measured values and a PDF, issued only after QC passes.
+- **Job costing**: material at weighted-average cost, labour hours, job work and overhead, against the standard cost. It is visible only to roles that can see cost, in both the UI and the API.
+
+### Buy
+- **Indent → RFQ → compare → PO → GRN → bill → payment**, each converting into the next with a Chain Strip and next-best-action.
+- **RFQ comparison**: vendor quotes side by side, with the lowest rate marked per line. Awarding a quote creates the PO.
+- **GRN** with QC: accepted and rejected quantities. Only accepted stock enters stores.
+- **Purchase bills** with a **3-way match**: PO rate × GRN accepted quantity × bill. A mismatch (rate above the PO, or quantity above what was received) holds the bill until someone with approval rights releases it.
+- **Vendor payments** with **TDS** by section (194C/194J/194I/194H/194Q, with 20% when the PAN is missing), allocated FIFO or by hand.
+- **Stock**:
+  - Multi-location, at weighted-average cost.
+  - Issue, return, transfer and adjust (physical count).
+  - **Gate passes**, returnable and non-returnable, with a PDF.
+  - Reorder levels and a ledger per item and location.
+
+### Dispatch
+- **Packing list → tax invoice → IRN/QR → e-way bill → delivery challan → commissioning → balance**, all on the invoice's "Dispatch & e-invoice" tab.
+- **E-invoice and e-way bill** go through a GSP adapter.
+  - The **sandbox** provider is offline and deterministic: the IRN is a hash of GSTIN + FY + type + number, so retries return the same IRN.
+  - Failed calls retry every 20 minutes.
+  - The invoice PDF prints the IRN, Ack no./date, the signed QR and the EWB number.
+- An **IRN can be cancelled only within 24 hours**. After that the screen offers a **credit note** instead.
+- **Credit notes** (CN): line quantity and rate, optional return to stock, linked to the invoice, with an IRN of their own.
+- **Credit-limit hold**: a machine SO or TI over the customer's limit, or with an overdue invoice, needs the owner's approval before it moves on.
+- Delivery challan and packing list PDFs show quantities only, no values.
+
+### Money
+- **Chart of accounts** (groups and ledgers) seeded for the business. Every posting is double-entry and is balanced inside the transaction.
+- **Ledgers**:
+  - Trial balance, account ledger and party ledger.
+  - Day book.
+  - **P&L by business line** (manufacturing, service, rental) through cost centres.
+- **Journal and contra** vouchers, with party and cost centre. A cancel posts a reversal.
+- **Receipts**:
+  - FIFO or manual allocation to invoices.
+  - TDS deducted by the customer.
+  - Opened prefilled from an invoice.
+- **Bank reconciliation**:
+  - Upload a CSV or Excel statement; the column layout is detected.
+  - **Auto-match** by amount, date and reference.
+  - From the screen: confirm, match by hand, create a receipt from a line, ignore, undo, confirm all.
+  - Books entries not yet in the bank are listed.
+- **AR/AP ageing** (0-30/31-60/61-90/90+), **retention** receivable per invoice, and **payment reminders**: a daily job, plus a copyable draft from the ageing screen.
+- **GST**:
+  - GSTR-1 (B2B, B2C, CDN, HSN, document summary), GSTR-3B and TDS for any month.
+  - JSON export in the portal shape, and Excel with one sheet per section.
+  - Invoices still waiting for an IRN are flagged.
+
+### Platform
+- **Today** has Production, Purchase & stores, and Accounts desks; each role sees its own desk first. Approvals now include purchase documents.
+- The owner cockpit shows the live open order book and receivables over 60 days.
+- The **New** menu and the command palette cover every Phase 3 document, with deep links that open the create dialog. Global search finds credit notes, purchase docs, work orders (including serial numbers), test certificates, receipts, payments and gate passes.
+- Jobs (Asia/Kolkata): `einvoice-retry` (every 20 min), `stock-reorder-check` (07:50), `work-order-late` (08:35), `payment-reminders` (09:40), Monday to Saturday.
+- Dialogs now scroll when they are taller than the screen.
+- Demo seed runs the real services end to end: BOMs with an ECN, work orders through QC and TC, purchase cycles including a held bill, invoices with IRN and EWB, receipts, a bank statement with suggestions, and GST data for the month.
+- Tests: Vitest unit tests for stock, MRP, costing, 3-way match, TDS, bank matching, e-invoice and GST returns. Playwright `tests/e2e/phase3.spec.ts` covers work order release and cost hiding, the bill mismatch, and receipt → credit note → bank match → trial balance → GST export.
+
 ## Phase 2: Rent + Serve (2026-12-19)
 
 ### Rent

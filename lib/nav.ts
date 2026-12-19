@@ -124,7 +124,7 @@ export const NAV: NavGroup[] = [
 ];
 
 /** The phase that is live now; screens with a higher phase show a "coming in Phase N" page. */
-export const CURRENT_PHASE = 2;
+export const CURRENT_PHASE = 3;
 
 export const ALL_NAV_ITEMS: NavItem[] = NAV.flatMap((g) => g.items);
 

@@ -2,7 +2,7 @@
 
 Cloud ERP + CRM for **Sumesh Petroleum Pvt Ltd**, covering manufacturing, service and rental of transformer oil filtration plants. It replaces STERP.
 
-> Status: **Phase 2: Rent + Serve** (see `CHANGELOG.md`). The phase plan is in `docs/ROADMAP.md`.
+> Status: **Phase 3: Make + Buy + Dispatch + Money** (see `CHANGELOG.md`). The phase plan is in `docs/ROADMAP.md`.
 
 ## Quick start (local)
 

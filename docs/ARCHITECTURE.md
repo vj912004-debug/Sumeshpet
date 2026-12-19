@@ -49,8 +49,20 @@ Unchanged from Phase 0:
 - **Jobs (Asia/Kolkata)**: `rental-monthly-invoices` (1st, 06:00), `rental-daily-fleet` (idle and overdue flags, 06:10), `amc-daily` (06:20), `service-sla-alerts` (hourly).
 - **QR**: each fleet machine and equipment has an unguessable `qrToken`. `/q/[token]` is public and only creates a rate-limited request.
 
+## Make + Buy + Dispatch + Money (Phase 3)
+- **Stock**: `StockLedger` rows are the ledger; `StockBalance` keeps quantity and value per item and location. `lib/stock` is pure (weighted average in, average out, no negative stock unless allowed). Every GRN, issue, return, transfer, adjustment, production receipt and dispatch writes moves in the same transaction as the document.
+- **BOM and ECN**: `BomTemplate` (versioned) and `BomChange` (the ECN, a line diff). A work order copies the template into `OrderBomLine`, so later ECNs never change an open order. `lib/mrp` nets requirements against free stock and open POs.
+- **Costing**: `lib/costing` builds actual vs standard from issues at moving average, labour hours, job work and overhead. The `WorkOrder.cost` field permission decides who sees it; queries strip it with `isFieldHidden`, so it never reaches the browser.
+- **Purchase engine**: `lib/purchase` holds the status machine and conversions (IND → RFQ → PO → GRN → BILL), `threeWayMatch` (PO rate × GRN accepted qty × bill) and `tdsFor`. A failed match puts the bill on hold through the approval engine.
+- **Accounts**: `lib/accounts` defines the chart and the posting rules. Every posting (invoice, credit note, bill, receipt, payment, journal, contra) is a balanced `JournalEntry` with `JournalLine`s (cost centre, party) on `LedgerAccount`s, posted in the document's own transaction. A cancel posts a reversal and never deletes. Party balances come from the DEBTORS/CREDITORS control accounts with a party id.
+- **E-invoice / EWB**: `lib/einvoice` builds the NIC payload and checks the 24-hour cancel window and EWB validity. `server/integrations/einvoice.ts` is the provider seam: `sandbox` (default, offline, deterministic IRN) or a real GSP via `EINVOICE_PROVIDER=gsp`. Failures are stored on the invoice and retried by `einvoice-retry`.
+- **Bank reco**: `lib/bank-reco` parses statements (date formats, Dr/Cr or signed amount columns), scores matches (amount, date distance, reference) and guesses the party. Uploads keep their lines; matches are confirmed by a person.
+- **GST returns**: `lib/gst-returns` builds GSTR-1, 3B, HSN and TDS from posted documents. `/api/money/gst` returns the portal JSON or an Excel workbook, and the download is audited.
+- **Credit control**: the approval rules `CREDIT_LIMIT` and `OVERDUE_DAYS` apply to machine SOs and TIs (outstanding + this document against the limit). Rental and service billing runs are not held.
+- **Jobs (Asia/Kolkata)**: `einvoice-retry` (*/20 min), `stock-reorder-check` (07:50), `work-order-late` (08:35), `payment-reminders` (09:40), Monday to Saturday.
+
 ## Not yet built
-- Make, Buy, Money (Phase 3).
-- E-invoice and e-way bill.
-- Real e-mail/WhatsApp sending (today: a wa.me link and a mailto draft).
+- Owner cockpit trends, customer portal, HR/payroll, print designer, STERP import, Tally export (Phase 4).
+- A live GSP connection (the sandbox stands in until credentials are provided).
+- Real e-mail/WhatsApp sending (today: a wa.me link, a mailto draft and copyable reminder text).
 - The AI assistant (Phase 5).

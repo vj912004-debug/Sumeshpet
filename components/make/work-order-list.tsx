@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
 import { Factory, GitBranch, Loader2, Plus } from "lucide-react";
@@ -32,7 +32,8 @@ const FILTERS: { key: string; label: string; match: (r: Row) => boolean }[] = [
 export function WorkOrderList({ data, canCreate }: { data: WorkOrderListData; canCreate: boolean }) {
   const router = useRouter();
   const [filter, setFilter] = React.useState("open");
-  const [newOpen, setNewOpen] = React.useState(false);
+  const params = useSearchParams();
+  const [newOpen, setNewOpen] = React.useState(() => canCreate && params.get("new") === "1");
   const f = FILTERS.find((x) => x.key === filter)!;
   const rows = React.useMemo(() => data.rows.filter(f.match), [data.rows, f]);
   const columns = React.useMemo<ColumnDef<Row, unknown>[]>(() => [

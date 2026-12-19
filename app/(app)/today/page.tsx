@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { AlarmClock, ArrowRight, CalendarCheck2, CheckCircle2, Clock, FileCheck2, HardHat, Truck, Wrench } from "lucide-react";
+import { AlarmClock, ArrowRight, CalendarCheck2, CheckCircle2, Clock, Factory, FileCheck2, HardHat, IndianRupee, ShoppingCart, Truck, Wrench } from "lucide-react";
 import { loadDesks } from "@/server/queries/today";
+import { receivables } from "@/server/queries/money";
 import { requireUser } from "@/server/session";
 import { prisma } from "@/server/db";
 import { getWorkingContext } from "@/server/context";
@@ -15,6 +16,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
 import { DOC_MODULE, DOC_ROUTE } from "@/lib/config";
 import { withRevision } from "@/lib/number-series";
+import { PURCHASE_ROUTE, type PurchaseDocType } from "@/lib/purchase";
 
 export const metadata: Metadata = { title: "Today" };
 
@@ -25,7 +27,7 @@ function greeting() {
 
 const VERB: Record<string, string> = { create: "created", update: "updated", status: "changed status of", convert: "converted", cancel: "cancelled", approve: "approved", reject: "rejected", attach: "attached a file to", detach: "removed a file from", import: "imported", print: "printed", send: "sent", delete: "deleted" };
 const ENTITY_NAME: Record<string, string> = { SalesDoc: "document", Customer: "customer", Item: "item", Vendor: "vendor", Lead: "lead", User: "user", RentalMachine: "rental machine", RentalContract: "rental contract", RentalChallan: "challan", ServiceCall: "service call", ServiceVisit: "visit", SiteReport: "site report", LabReport: "lab report", CustomerEquipment: "equipment", AmcContract: "AMC", ExpenseClaim: "expense claim", Technician: "technician" };
-const DESK_ICON = { rent: Truck, serve: Wrench, tech: HardHat } as const;
+const DESK_ICON = { rent: Truck, serve: Wrench, tech: HardHat, make: Factory, buy: ShoppingCart, money: IndianRupee } as const;
 const TONE_TEXT = { danger: "text-danger", attention: "text-accent-text", info: "text-info", neutral: "text-subtle" } as const;
 const KIND_ICON = { overdue: AlarmClock, attention: Clock, success: CheckCircle2, info: CalendarCheck2 } as const;
 
@@ -49,10 +51,12 @@ export default async function TodayPage() {
   const isOwner = user.roleKey === OWNER_ROLE;
 
   const sellModules = Object.entries(DOC_MODULE).filter(([t, m]) => t !== "LEAD" && can(user.permissions, m)).map(([t]) => t);
+  const buyTypes = (Object.keys(PURCHASE_ROUTE) as PurchaseDocType[]).filter((t) => can(user.permissions, t === "IND" ? "buy.indent" : t === "BILL" ? "buy.bill" : t === "GRN" ? "buy.grn" : "buy.po", "approve"));
+  const docHref = (t: string, id: string) => (PURCHASE_ROUTE[t as PurchaseDocType] ?? DOC_ROUTE[t]) + `/${id}`;
   const in7 = new Date(now.getTime() + 7 * 86400000);
   const [approvals, expiring, followUps] = await Promise.all([
-    can(user.permissions, "sell.quotation", "approve") || can(user.permissions, "sell.sales-order", "approve") || isOwner
-      ? prisma.approvalRequest.findMany({ where: { companyId: user.companyId, status: "PENDING", docType: { in: sellModules }, ...(isOwner ? {} : { approverRoleKey: user.roleKey }) }, orderBy: { createdAt: "asc" }, take: 8 })
+    can(user.permissions, "sell.quotation", "approve") || can(user.permissions, "sell.sales-order", "approve") || buyTypes.length > 0 || isOwner
+      ? prisma.approvalRequest.findMany({ where: { companyId: user.companyId, status: "PENDING", docType: { in: [...sellModules, ...buyTypes] }, ...(isOwner ? {} : { approverRoleKey: user.roleKey }) }, orderBy: { createdAt: "asc" }, take: 8 })
       : Promise.resolve([]),
     can(user.permissions, "sell.quotation")
       ? prisma.salesDoc.findMany({ where: { companyId: user.companyId, docType: "QTN", status: { in: ["APPROVED", "SENT"] }, validUntil: { lte: in7 } }, orderBy: { validUntil: "asc" }, take: 6, select: { id: true, docNo: true, revision: true, customerName: true, validUntil: true, grandTotal: true } })
@@ -62,6 +66,13 @@ export default async function TodayPage() {
       : Promise.resolve(0),
   ]);
   const { desks, cockpit } = await loadDesks(user);
+  const [orderBook, ar] = isOwner
+    ? await Promise.all([
+        prisma.salesDoc.aggregate({ where: { companyId: user.companyId, docType: "SO", status: { in: ["APPROVED", "SENT", "PARTIALLY_CONVERTED"] } }, _sum: { grandTotal: true }, _count: true }),
+        receivables(user.companyId),
+      ])
+    : [null, null];
+  const ar60 = ar ? ar.summary.buckets.filter((b) => b.bucket === "61–90" || b.bucket === "90+").reduce((s, b) => s + Number(b.amount), 0) : 0;
 
   return (
     <div className="mx-auto w-full max-w-6xl">
@@ -80,11 +91,11 @@ export default async function TodayPage() {
         <section aria-label="Owner cockpit preview" className="mb-5">
           <div className="mb-2 flex items-center gap-2">
             <h2 className="text-sm font-semibold">Cockpit</h2>
-            <Badge tone="attention">Sales figures are samples until Phase 4</Badge>
+            <span className="text-xs text-subtle">live · trends arrive with the full cockpit in Phase 4</span>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <StatTile label="Order book" value={formatINRCompact(48600000)} delta={8.4} trend={[31, 34, 33, 38, 41, 44, 48.6]} />
-            <StatTile label="Receivables > 60 days" value={formatINRCompact(3240000)} delta={-3.1} tone="danger" trend={[4.1, 3.9, 3.7, 3.6, 3.5, 3.3, 3.24]} />
+            <Link href="/sell/sales-orders" className="rounded-lg focus-visible:outline-2"><StatTile label="Open order book" value={formatINRCompact(Number(orderBook?._sum.grandTotal ?? 0))} deltaLabel={`${orderBook?._count ?? 0} sales orders`} /></Link>
+            <Link href="/money/ageing" className="rounded-lg focus-visible:outline-2"><StatTile label="Receivables > 60 days" value={formatINRCompact(ar60)} deltaLabel={`of ${formatINRCompact(Number(ar?.summary.total ?? 0))} outstanding`} tone={ar60 > 0 ? "danger" : "success"} /></Link>
             <Link href="/rent/fleet" className="rounded-lg focus-visible:outline-2"><StatTile label="Fleet on rent · live" value={`${cockpit?.onRent ?? 0} / ${cockpit?.fleet ?? 0}`} deltaLabel="machines" tone="attention" /></Link>
             <Link href="/serve/calls" className="rounded-lg focus-visible:outline-2"><StatTile label="Open service calls · live" value={String(cockpit?.openCalls ?? 0)} tone="success" /></Link>
           </div>
@@ -135,14 +146,14 @@ export default async function TodayPage() {
         <div className="flex flex-col gap-5">
           {(approvals.length > 0 || expiring.length > 0 || followUps > 0) && (
             <Card>
-              <CardHeader><CardTitle>Sales desk</CardTitle></CardHeader>
+              <CardHeader><CardTitle>{approvals.length > 0 && expiring.length === 0 && followUps === 0 ? "Approvals" : "Sales desk"}</CardTitle></CardHeader>
               <CardContent className="space-y-3">
                 {approvals.length > 0 && (
                   <div>
                     <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-accent-text">Waiting for your approval</p>
                     <ul className="space-y-1">
                       {approvals.map((a) => (
-                        <li key={a.id}><Link href={`${DOC_ROUTE[a.docType]}/${a.docId}`} className="flex items-start gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-surface-2"><FileCheck2 className="mt-0.5 size-4 shrink-0 text-accent-text" /><span className="min-w-0"><span className="font-mono text-xs">{a.docNo}</span><span className="block text-xs text-muted">{a.reason}</span></span></Link></li>
+                        <li key={a.id}><Link href={docHref(a.docType, a.docId)} className="flex items-start gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-surface-2"><FileCheck2 className="mt-0.5 size-4 shrink-0 text-accent-text" /><span className="min-w-0"><span className="font-mono text-xs">{a.docNo}</span><span className="block text-xs text-muted">{a.reason}</span></span></Link></li>
                       ))}
                     </ul>
                   </div>

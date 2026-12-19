@@ -31,7 +31,7 @@ export function QcView({ data }: { data: QcData }) {
   const [kind, setKind] = React.useState("pending");
   const [qc, setQc] = React.useState<QcLike | null>(() => { const i = data.inspections.find((x) => x.id === params.get("id")); return i ? toQc(i) : null; });
   const [tc, setTc] = React.useState<{ tc: TcLike; serials: string[] } | null>(() => { const c = data.certs.find((x) => x.id === params.get("id")); return c ? { tc: toTc(c), serials: [c.serialNo] } : null; });
-  const [newOpen, setNewOpen] = React.useState<"qc" | "tc" | null>(null);
+  const [newOpen, setNewOpen] = React.useState<"qc" | "tc" | null>(() => (params.get("new") === "tc" ? "tc" : params.get("new") === "qc" ? "qc" : null));
   const [cancel, setCancel] = React.useState<Cert | null>(null);
   const clearId = () => { if (params.get("id")) { const n = new URLSearchParams(params.toString()); n.delete("id"); router.replace(`${pathname}?${n}`, { scroll: false }); } };
   const insp = data.inspections.filter((i) => kind === "all" ? true : kind === "pending" ? i.status === "PENDING" : i.kind === kind);

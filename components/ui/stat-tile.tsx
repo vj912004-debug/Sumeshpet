@@ -38,7 +38,7 @@ export function StatTile({
             {delta.toFixed(1)}% <span className="font-normal text-subtle">{deltaLabel ?? "vs last month"}</span>
           </span>
         ) : (
-          <span />
+          <span className="text-xs text-subtle">{deltaLabel}</span>
         )}
         {trend && trend.length > 1 && <Sparkline values={trend} />}
       </div>

@@ -47,7 +47,7 @@ export function LedgersView(p: Props) {
     for (const [k, v] of Object.entries(patch)) if (v === null || v === "") next.delete(k); else next.set(k, v);
     router.push(`${pathname}?${next.toString()}`, { scroll: false });
   };
-  const [journalOpen, setJournalOpen] = React.useState(false);
+  const [journalOpen, setJournalOpen] = React.useState(() => p.perms.journal && params.get("new") === "1");
   const [cancelId, setCancelId] = React.useState<{ id: string; docNo: string } | null>(null);
   const ledgers = p.accounts.filter((a) => !a.isGroup);
 

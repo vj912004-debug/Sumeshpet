@@ -35,7 +35,7 @@ export function StockView({ data, ledger, perms }: { data: StockData; ledger: Le
   const router = useRouter();
   const pathname = usePathname();
   const [tab, setTab] = React.useState(params.get("tab") ?? "balances");
-  const [newType, setNewType] = React.useState<DocType | null>(null);
+  const [newType, setNewType] = React.useState<DocType | null>(() => { const n = params.get("new"); return perms.create && n && ["ISSUE", "RETURN", "TRANSFER", "ADJUST", "GATEPASS"].includes(n) ? (n as DocType) : null; });
   const switchTab = (t: string) => { setTab(t); const n = new URLSearchParams(params.toString()); n.set("tab", t); n.delete("id"); router.replace(`${pathname}?${n}`, { scroll: false }); };
   const lowCount = data.items.filter((i) => i.low).length;
   const gp = data.docs.filter((d) => d.docType === "GATEPASS");
