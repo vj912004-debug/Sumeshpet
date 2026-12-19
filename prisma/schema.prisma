@@ -440,6 +440,9 @@ model Location {
   allowNegative Boolean @default(false)
   isActive      Boolean @default(true)
 
+  balances StockBalance[]
+  ledger   StockLedger[]
+
   @@unique([companyId, code])
 }
 
@@ -486,6 +489,11 @@ model Item {
   rentalMachines RentalMachine[]
   rateCard       RentalRateCard?
   equipment      CustomerEquipment[]
+  stockBalances  StockBalance[]
+  stockLedger    StockLedger[]
+  boms           BomTemplate[]       @relation("BomOf")
+  bomLines       BomTemplateLine[]   @relation("BomComponent")
+  purchaseLines  PurchaseDocLine[]
 
   @@unique([companyId, code])
   @@index([companyId, type])
@@ -660,7 +668,8 @@ model Vendor {
   itemsSupplied    String?
   isActive         Boolean @default(true)
 
-  contacts VendorContact[]
+  contacts     VendorContact[]
+  purchaseDocs PurchaseDoc[]
 
   @@unique([companyId, code])
   @@index([companyId, name])
@@ -818,6 +827,39 @@ model SalesDoc {
   periodTo         DateTime? @db.Date
   /// e.g. "RINV run Dec 2026" or "AMC billing 2 of 4"
   billingRef       String?
+
+  // Phase 3: dispatch, e-invoice, e-way bill, receivables
+  /// stock is issued from here when a machine/spares invoice is posted
+  locationId         String?
+  dueDate            DateTime? @db.Date
+  paidAmount         Decimal   @default(0) @db.Decimal(18, 2)
+  /// [{ no, contents, grossKg, netKg, dimensions }]
+  packages           Json?
+  transportMode      String?
+  transporterName    String?
+  transporterGstin   String?
+  vehicleNo          String?
+  lrNo               String?
+  lrDate             DateTime? @db.Date
+  distanceKm         Int?
+  /// NOT_REQUIRED | PENDING | GENERATED | FAILED | CANCELLED
+  einvoiceStatus     String?
+  irn                String?   @unique
+  ackNo              String?
+  ackDate            DateTime?
+  signedQr           String?
+  einvoiceError      String?
+  irnCancelledAt     DateTime?
+  ewbNo              String?
+  ewbDate            DateTime?
+  ewbValidUntil      DateTime?
+  /// GENERATED | CANCELLED
+  ewbStatus          String?
+  dispatchedAt       DateTime?
+  commissionedOn     DateTime? @db.Date
+  commissionedBy     String?
+  commissioningNotes String?
+  creditNoteReason   String?
 
   customer   Customer           @relation(fields: [customerId], references: [id])
   lines      SalesDocLine[]
@@ -1690,4 +1732,725 @@ model AmcVisit {
 
   @@index([contractId])
   @@index([dueDate])
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Phase 3 — Stock
+// ═══════════════════════════════════════════════════════════════
+
+/// Running balance per item per location (weighted-average valuation).
+model StockBalance {
+  id         String   @id @default(cuid())
+  updatedAt  DateTime @updatedAt
+  companyId  String
+  itemId     String
+  locationId String
+  qty        Decimal  @default(0) @db.Decimal(18, 3)
+  value      Decimal  @default(0) @db.Decimal(18, 2)
+
+  item     Item     @relation(fields: [itemId], references: [id])
+  location Location @relation(fields: [locationId], references: [id])
+
+  @@unique([itemId, locationId])
+  @@index([companyId])
+}
+
+/// Every stock movement. Never edited: a cancelled document posts the opposite movement.
+model StockLedger {
+  id           String   @id @default(cuid())
+  createdAt    DateTime @default(now())
+  createdById  String?
+  companyId    String
+  fyId         String
+  itemId       String
+  locationId   String
+  date         DateTime @db.Date
+  qtyIn        Decimal  @default(0) @db.Decimal(18, 3)
+  qtyOut       Decimal  @default(0) @db.Decimal(18, 3)
+  /// valuation rate of this movement
+  rate         Decimal  @default(0) @db.Decimal(18, 4)
+  /// signed value (+ in, − out)
+  value        Decimal  @default(0) @db.Decimal(18, 2)
+  balanceQty   Decimal  @db.Decimal(18, 3)
+  balanceValue Decimal  @db.Decimal(18, 2)
+  /// OPENING | GRN | ISSUE | RETURN | TRANSFER | ADJUST | WO_RECEIPT | DISPATCH | REVERSAL
+  refType      String
+  refId        String
+  refNo        String
+  refLineId    String?
+  workOrderId  String?
+  serialNo     String?
+  batchNo      String?
+  note         String?
+
+  item     Item     @relation(fields: [itemId], references: [id])
+  location Location @relation(fields: [locationId], references: [id])
+
+  @@index([itemId, locationId, date])
+  @@index([refId])
+  @@index([workOrderId])
+  @@index([companyId, date])
+}
+
+/// Material issue (MI), return (MR), transfer (STR), physical-count adjustment (ADJ) and gate pass (GP).
+model StockDoc {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  branchId    String?
+  fyId        String
+
+  /// ISSUE | RETURN | TRANSFER | ADJUST | GATEPASS
+  docType         String
+  docNo           String
+  docDate         DateTime  @db.Date
+  /// DRAFT | POSTED | CANCELLED (gate pass: POSTED → RETURNED)
+  status          String    @default("DRAFT")
+  fromLocationId  String?
+  toLocationId    String?
+  workOrderId     String?
+  vendorId        String?
+  partyName       String?
+  returnable      Boolean   @default(false)
+  expectedReturn  DateTime? @db.Date
+  returnedAt      DateTime?
+  purpose         String?
+  vehicleNo       String?
+  reason          String?
+  postedAt        DateTime?
+  postedByName    String?
+  cancelledReason String?
+
+  lines StockDocLine[]
+
+  @@unique([companyId, docType, docNo])
+  @@index([workOrderId])
+  @@index([companyId, docType, status])
+}
+
+model StockDocLine {
+  id             String   @id @default(cuid())
+  docId          String
+  lineNo         Int
+  itemId         String
+  description    String
+  uomCode        String
+  /// quantity moved (ADJUST: counted − system, signed)
+  qty            Decimal  @db.Decimal(18, 3)
+  systemQty      Decimal? @db.Decimal(18, 3)
+  countedQty     Decimal? @db.Decimal(18, 3)
+  /// valuation rate used when posted
+  rate           Decimal? @db.Decimal(18, 4)
+  serialNo       String?
+  note           String?
+  orderBomLineId String?
+
+  doc StockDoc @relation(fields: [docId], references: [id], onDelete: Cascade)
+
+  @@index([docId])
+  @@index([itemId])
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Phase 3 — Make
+// ═══════════════════════════════════════════════════════════════
+
+/// BOM template per model. A component with its own active BOM is a sub-assembly (multi-level).
+model BomTemplate {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+
+  itemId      String
+  name        String
+  version     Int     @default(1)
+  /// standard labour hours to build one unit
+  labourHours Decimal @default(0) @db.Decimal(10, 2)
+  notes       String?
+  isActive    Boolean @default(true)
+
+  item    Item              @relation("BomOf", fields: [itemId], references: [id])
+  lines   BomTemplateLine[]
+  changes BomChange[]
+
+  @@unique([companyId, itemId])
+}
+
+model BomTemplateLine {
+  id         String   @id @default(cuid())
+  bomId      String
+  lineNo     Int
+  itemId     String
+  qty        Decimal  @db.Decimal(18, 3)
+  /// acceptable alternates (item ids)
+  altItemIds String[] @default([])
+  /// production stage that consumes it
+  stage      String?
+  note       String?
+
+  bom  BomTemplate @relation(fields: [bomId], references: [id], onDelete: Cascade)
+  item Item        @relation("BomComponent", fields: [itemId], references: [id])
+
+  @@index([bomId])
+  @@index([itemId])
+}
+
+/// Engineering change note: every edit of a released BOM keeps its before/after.
+model BomChange {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  bomId     String
+  ecnNo     String
+  version   Int
+  reason    String
+  changes   Json
+  userId    String?
+  userName  String?
+
+  bom BomTemplate @relation(fields: [bomId], references: [id], onDelete: Cascade)
+
+  @@index([bomId])
+}
+
+model WorkOrder {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  branchId    String?
+  fyId        String
+
+  docNo           String
+  docDate         DateTime  @db.Date
+  /// DRAFT | RELEASED | IN_PROGRESS | COMPLETED | CLOSED | CANCELLED
+  status          String    @default("DRAFT")
+  soId            String?
+  soLineId        String?
+  soNo            String?
+  customerName    String?
+  itemId          String
+  description     String
+  qty             Decimal   @db.Decimal(18, 3)
+  dueDate         DateTime? @db.Date
+  /// LOW | NORMAL | HIGH
+  priority        String    @default("NORMAL")
+  storeLocationId String?
+  fgLocationId    String?
+  serialNos       String[]  @default([])
+  progressPct     Int       @default(0)
+  labourRate      Decimal   @default(450) @db.Decimal(18, 2)
+  overheadPct     Decimal   @default(10) @db.Decimal(5, 2)
+  releasedAt      DateTime?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  closedAt        DateTime?
+  cancelledReason String?
+  notes           String?
+
+  bom      OrderBomLine[]
+  jobCards ProductionJobCard[]
+
+  @@unique([companyId, docNo])
+  @@index([soId])
+  @@index([companyId, status])
+}
+
+/// The order's own BOM: copied (and exploded) from the template, frozen at release.
+model OrderBomLine {
+  id          String   @id @default(cuid())
+  workOrderId String
+  lineNo      Int
+  itemId      String
+  description String
+  uomCode     String
+  qtyPer      Decimal  @db.Decimal(18, 3)
+  requiredQty Decimal  @db.Decimal(18, 3)
+  issuedQty   Decimal  @default(0) @db.Decimal(18, 3)
+  stdRate     Decimal  @default(0) @db.Decimal(18, 2)
+  /// sub-assembly path, e.g. "Vacuum skid"
+  path        String?
+  stage       String?
+  altItemIds  String[] @default([])
+
+  workOrder WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+
+  @@index([workOrderId])
+  @@index([itemId])
+}
+
+/// One stage of a work order (fabrication, assembly …), in-house or outsourced job work.
+model ProductionJobCard {
+  id           String    @id @default(cuid())
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  companyId    String
+  workOrderId  String
+  docNo        String
+  seq          Int
+  stage        String
+  /// PENDING | IN_PROGRESS | DONE | SKIPPED
+  status       String    @default("PENDING")
+  operatorName String?
+  plannedHours Decimal   @default(0) @db.Decimal(10, 2)
+  actualHours  Decimal   @default(0) @db.Decimal(10, 2)
+  startedAt    DateTime?
+  completedAt  DateTime?
+  outsourced   Boolean   @default(false)
+  vendorId     String?
+  vendorName   String?
+  challanNo    String?
+  sentOn       DateTime? @db.Date
+  receivedOn   DateTime? @db.Date
+  jobWorkCost  Decimal   @default(0) @db.Decimal(18, 2)
+  remarks      String?
+
+  workOrder WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, docNo])
+  @@index([workOrderId])
+}
+
+/// Incoming (against GRN), in-process (job card) and final (work order) inspection.
+model QcInspection {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  companyId   String
+  fyId        String
+
+  docNo          String
+  /// INCOMING | IN_PROCESS | FINAL
+  kind           String
+  /// PENDING | DONE
+  status         String    @default("PENDING")
+  /// PASS | FAIL | CONDITIONAL
+  result         String?
+  purchaseDocId  String?
+  purchaseLineId String?
+  workOrderId    String?
+  jobCardId      String?
+  itemId         String?
+  itemName       String
+  refNo          String?
+  qtyInspected   Decimal   @default(0) @db.Decimal(18, 3)
+  qtyAccepted    Decimal   @default(0) @db.Decimal(18, 3)
+  qtyRejected    Decimal   @default(0) @db.Decimal(18, 3)
+  /// [{ param, spec, observed, ok }]
+  checks         Json?
+  inspectorName  String?
+  inspectedAt    DateTime?
+  remarks        String?
+
+  @@unique([companyId, docNo])
+  @@index([purchaseDocId])
+  @@index([workOrderId])
+  @@index([companyId, status])
+}
+
+/// Final test certificate for a built machine (PDF to the customer).
+model TestCertificate {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  companyId   String
+  fyId        String
+
+  docNo             String
+  workOrderId       String
+  itemId            String
+  modelName         String
+  serialNo          String
+  customerName      String?
+  soNo              String?
+  testDate          DateTime  @db.Date
+  /// DRAFT | ISSUED | CANCELLED
+  status            String    @default("DRAFT")
+  capacityLph       Int?
+  flowRateLph       Decimal?  @db.Decimal(10, 1)
+  vacuumMbar        Decimal?  @db.Decimal(10, 3)
+  heaterKw          Decimal?  @db.Decimal(10, 1)
+  oilTempC          Decimal?  @db.Decimal(6, 1)
+  bdvBeforeKv       Decimal?  @db.Decimal(6, 1)
+  bdvAfterKv        Decimal?  @db.Decimal(6, 1)
+  moistureBeforePpm Decimal?  @db.Decimal(8, 1)
+  moistureAfterPpm  Decimal?  @db.Decimal(8, 1)
+  /// further tests [{ name, spec, observed, ok }]
+  tests             Json?
+  /// PASS | FAIL
+  result            String?
+  remarks           String?
+  testedByName      String?
+  witnessedBy       String?
+  issuedAt          DateTime?
+  issuedByName      String?
+  cancelledReason   String?
+
+  @@unique([companyId, docNo])
+  @@index([workOrderId])
+  @@index([serialNo])
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Phase 3 — Buy
+// ═══════════════════════════════════════════════════════════════
+
+/// Purchase documents: indent (IND), RFQ, purchase order (PO), goods receipt (GRN) and purchase bill (BILL).
+model PurchaseDoc {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  branchId    String?
+  fyId        String
+
+  docType String
+  docNo   String
+  docDate DateTime @db.Date
+  /// DRAFT | PENDING_APPROVAL | APPROVED | SENT | PARTIALLY_CONVERTED | CONVERTED | CLOSED | CANCELLED
+  status  String   @default("DRAFT")
+
+  vendorId        String?
+  vendorName      String?
+  vendorGstin     String?
+  vendorStateCode String?
+  placeOfSupply   String  @default("24")
+  isInterState    Boolean @default(false)
+
+  subtotal      Decimal @default(0) @db.Decimal(18, 2)
+  discountTotal Decimal @default(0) @db.Decimal(18, 2)
+  taxableTotal  Decimal @default(0) @db.Decimal(18, 2)
+  cgstTotal     Decimal @default(0) @db.Decimal(18, 2)
+  sgstTotal     Decimal @default(0) @db.Decimal(18, 2)
+  igstTotal     Decimal @default(0) @db.Decimal(18, 2)
+  taxTotal      Decimal @default(0) @db.Decimal(18, 2)
+  roundOff      Decimal @default(0) @db.Decimal(18, 2)
+  grandTotal    Decimal @default(0) @db.Decimal(18, 2)
+
+  /// MANUAL | MRP | REORDER
+  source            String    @default("MANUAL")
+  requiredBy        DateTime? @db.Date
+  workOrderId       String?
+  /// GRN: received into; PO: deliver to
+  locationId        String?
+  paymentTerms      String?
+  deliveryTerms     String?
+  rfqVendorIds      String[]  @default([])
+  vendorInvoiceNo   String?
+  vendorInvoiceDate DateTime? @db.Date
+  dueDate           DateTime? @db.Date
+  challanNo         String?
+  vehicleNo         String?
+  tdsSection        String?
+  tdsRatePct        Decimal   @default(0) @db.Decimal(5, 2)
+  tdsAmount         Decimal   @default(0) @db.Decimal(18, 2)
+  /// bill: grand total − TDS
+  netPayable        Decimal   @default(0) @db.Decimal(18, 2)
+  paidAmount        Decimal   @default(0) @db.Decimal(18, 2)
+  /// BILL: MATCHED | MISMATCH | OVERRIDDEN
+  matchStatus       String?
+  matchNotes        Json?
+  /// MFG | SERVICE | RENTAL | ADMIN
+  costCentre        String?
+  notes             String?
+  approvedById      String?
+  approvedAt        DateTime?
+  sentAt            DateTime?
+  cancelledReason   String?
+  cancelledAt       DateTime?
+
+  vendor Vendor?           @relation(fields: [vendorId], references: [id])
+  lines  PurchaseDocLine[]
+  quotes RfqQuote[]
+
+  @@unique([companyId, docType, docNo])
+  @@index([companyId, docType, status])
+  @@index([vendorId])
+  @@index([docNo(ops: raw("gin_trgm_ops"))], type: Gin, map: "PurchaseDoc_docNo_trgm")
+}
+
+model PurchaseDocLine {
+  id     String @id @default(cuid())
+  docId  String
+  lineNo Int
+
+  itemId        String?
+  description   String
+  hsnSac        String
+  uomCode       String
+  qty           Decimal   @db.Decimal(18, 3)
+  rate          Decimal   @default(0) @db.Decimal(18, 2)
+  discountPct   Decimal   @default(0) @db.Decimal(5, 2)
+  taxRatePct    Decimal   @default(18) @db.Decimal(5, 2)
+  taxableAmount Decimal   @default(0) @db.Decimal(18, 2)
+  cgst          Decimal   @default(0) @db.Decimal(18, 2)
+  sgst          Decimal   @default(0) @db.Decimal(18, 2)
+  igst          Decimal   @default(0) @db.Decimal(18, 2)
+  lineTotal     Decimal   @default(0) @db.Decimal(18, 2)
+  sourceLineId  String?
+  /// GRN: accepted / rejected after incoming QC
+  acceptedQty   Decimal?  @db.Decimal(18, 3)
+  rejectedQty   Decimal?  @db.Decimal(18, 3)
+  /// PENDING | PASSED | FAILED | NOT_REQUIRED
+  qcStatus      String?
+  requiredBy    DateTime? @db.Date
+  workOrderId   String?
+  matchNote     String?
+
+  doc  PurchaseDoc @relation(fields: [docId], references: [id], onDelete: Cascade)
+  item Item?       @relation(fields: [itemId], references: [id])
+
+  @@index([docId])
+  @@index([sourceLineId])
+  @@index([itemId])
+}
+
+/// A vendor's rate for one RFQ line (comparison grid).
+model RfqQuote {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  rfqId      String
+  vendorId   String
+  vendorName String
+  lineId     String
+  rate       Decimal  @db.Decimal(18, 2)
+  leadDays   Int?
+  remarks    String?
+  isAwarded  Boolean  @default(false)
+
+  rfq PurchaseDoc @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+
+  @@unique([rfqId, vendorId, lineId])
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Phase 3 — Money
+// ═══════════════════════════════════════════════════════════════
+
+/// Chart of accounts (multi-level). Customer and vendor balances live on the
+/// Debtors / Creditors control accounts with a party on each journal line.
+model LedgerAccount {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  companyId String
+
+  code           String
+  name           String
+  /// ASSET | LIABILITY | EQUITY | INCOME | EXPENSE
+  group          String
+  parentId       String?
+  isGroup        Boolean @default(false)
+  /// system role, e.g. BANK, CASH, DEBTORS, CREDITORS, SALES_MFG, CGST_OUT …
+  kind           String?
+  isSystem       Boolean @default(false)
+  bankAccountId  String?
+  /// debit positive
+  openingBalance Decimal @default(0) @db.Decimal(18, 2)
+  isActive       Boolean @default(true)
+
+  parent   LedgerAccount?  @relation("AccountTree", fields: [parentId], references: [id])
+  children LedgerAccount[] @relation("AccountTree")
+  lines    JournalLine[]
+
+  @@unique([companyId, code])
+  @@index([companyId, kind])
+}
+
+/// Every voucher: SALES, PURCHASE, RECEIPT, PAYMENT, JOURNAL, CONTRA, CREDIT_NOTE, OPENING.
+model JournalEntry {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  companyId   String
+  branchId    String?
+  fyId        String
+
+  docNo           String
+  voucherType     String
+  date            DateTime  @db.Date
+  narration       String?
+  refType         String?
+  refId           String?
+  refNo           String?
+  /// POSTED | CANCELLED
+  status          String    @default("POSTED")
+  total           Decimal   @db.Decimal(18, 2)
+  isAuto          Boolean   @default(true)
+  createdByName   String?
+  cancelledAt     DateTime?
+  cancelledReason String?
+
+  lines JournalLine[]
+
+  @@unique([companyId, docNo])
+  @@index([refId])
+  @@index([companyId, date])
+}
+
+model JournalLine {
+  id         String  @id @default(cuid())
+  entryId    String
+  lineNo     Int
+  accountId  String
+  debit      Decimal @default(0) @db.Decimal(18, 2)
+  credit     Decimal @default(0) @db.Decimal(18, 2)
+  /// CUSTOMER | VENDOR
+  partyType  String?
+  partyId    String?
+  partyName  String?
+  /// MFG | SERVICE | RENTAL | ADMIN
+  costCentre String?
+  note       String?
+  /// bank statement line it was reconciled with
+  bankLineId String?
+
+  entry   JournalEntry  @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  account LedgerAccount @relation(fields: [accountId], references: [id])
+
+  @@index([entryId])
+  @@index([accountId])
+  @@index([partyId])
+}
+
+model Receipt {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  companyId   String
+  branchId    String?
+  fyId        String
+
+  docNo           String
+  date            DateTime @db.Date
+  customerId      String
+  customerName    String
+  /// amount received in the bank
+  amount          Decimal  @db.Decimal(18, 2)
+  /// TDS the customer deducted (194C/194J …), credited to the customer too
+  tdsAmount       Decimal  @default(0) @db.Decimal(18, 2)
+  /// NEFT | RTGS | IMPS | UPI | CHEQUE | CASH
+  mode            String   @default("NEFT")
+  bankAccountId   String
+  reference       String?
+  notes           String?
+  /// POSTED | CANCELLED
+  status          String   @default("POSTED")
+  unallocated     Decimal  @default(0) @db.Decimal(18, 2)
+  journalId       String?
+  cancelledReason String?
+
+  allocations ReceiptAllocation[]
+
+  @@unique([companyId, docNo])
+  @@index([customerId])
+}
+
+model ReceiptAllocation {
+  id        String  @id @default(cuid())
+  receiptId String
+  invoiceId String
+  invoiceNo String
+  amount    Decimal @db.Decimal(18, 2)
+
+  receipt Receipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+
+  @@index([receiptId])
+  @@index([invoiceId])
+}
+
+model VendorPayment {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  companyId   String
+  branchId    String?
+  fyId        String
+
+  docNo           String
+  date            DateTime @db.Date
+  vendorId        String
+  vendorName      String
+  amount          Decimal  @db.Decimal(18, 2)
+  mode            String   @default("NEFT")
+  bankAccountId   String
+  reference       String?
+  notes           String?
+  status          String   @default("POSTED")
+  unallocated     Decimal  @default(0) @db.Decimal(18, 2)
+  journalId       String?
+  cancelledReason String?
+
+  allocations PaymentAllocation[]
+
+  @@unique([companyId, docNo])
+  @@index([vendorId])
+}
+
+model PaymentAllocation {
+  id        String  @id @default(cuid())
+  paymentId String
+  billId    String
+  billNo    String
+  amount    Decimal @db.Decimal(18, 2)
+
+  payment VendorPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId])
+  @@index([billId])
+}
+
+model BankStatement {
+  id             String   @id @default(cuid())
+  createdAt      DateTime @default(now())
+  createdById    String?
+  companyId      String
+  accountId      String
+  fileName       String
+  fromDate       DateTime @db.Date
+  toDate         DateTime @db.Date
+  openingBalance Decimal? @db.Decimal(18, 2)
+  closingBalance Decimal? @db.Decimal(18, 2)
+
+  lines BankStatementLine[]
+
+  @@index([companyId, accountId])
+}
+
+model BankStatementLine {
+  id            String    @id @default(cuid())
+  statementId   String
+  lineNo        Int
+  date          DateTime  @db.Date
+  description   String
+  reference     String?
+  debit         Decimal   @default(0) @db.Decimal(18, 2)
+  credit        Decimal   @default(0) @db.Decimal(18, 2)
+  balance       Decimal?  @db.Decimal(18, 2)
+  /// UNMATCHED | SUGGESTED | MATCHED | IGNORED
+  status        String    @default("UNMATCHED")
+  journalLineId String?
+  score         Int?
+  matchedAt     DateTime?
+  matchedByName String?
+
+  statement BankStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+
+  @@index([statementId])
+  @@index([journalLineId])
 }

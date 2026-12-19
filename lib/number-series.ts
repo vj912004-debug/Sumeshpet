@@ -54,6 +54,20 @@ export const DOC_TYPES = {
   SR: { code: "SR", prefix: "SR", label: "Site Report" },
   LAB: { code: "LAB", prefix: "LAB", label: "Lab Test Report" },
   EXP: { code: "EXP", prefix: "EXP", label: "Expense Claim" },
+  IND: { code: "IND", prefix: "IND", label: "Purchase Indent" },
+  RFQ: { code: "RFQ", prefix: "RFQ", label: "Request for Quotation" },
+  BILL: { code: "BILL", prefix: "PB", label: "Purchase Bill" },
+  MI: { code: "MI", prefix: "MI", label: "Material Issue" },
+  MR: { code: "MR", prefix: "MR", label: "Material Return" },
+  STR: { code: "STR", prefix: "STR", label: "Stock Transfer" },
+  ADJ: { code: "ADJ", prefix: "ADJ", label: "Stock Adjustment" },
+  GP: { code: "GP", prefix: "GP", label: "Gate Pass" },
+  OP: { code: "OP", prefix: "OP", label: "Production Job Card" },
+  QC: { code: "QC", prefix: "QC", label: "QC Inspection" },
+  TC: { code: "TC", prefix: "TC", label: "Test Certificate" },
+  CN: { code: "CN", prefix: "CN", label: "Credit Note" },
+  PAY: { code: "PAY", prefix: "PAY", label: "Vendor Payment" },
+  JV: { code: "JV", prefix: "JV", label: "Journal Voucher" },
 } as const;
 
 export type DocTypeCode = keyof typeof DOC_TYPES;

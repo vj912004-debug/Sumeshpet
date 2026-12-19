@@ -343,7 +343,7 @@ export async function reviseDoc(ctx: ServiceCtx, docId: string) {
     const doc = await tx.salesDoc.findFirst({ where: { id: docId, companyId: ctx.companyId }, include: { lines: true } });
     if (!doc) throw new BusinessError("Document not found.");
     if (!canDo(doc.docType as SalesDocType, doc.status, "revise")) throw new BusinessError(`A ${statusLabel(doc.docType, doc.status).toLowerCase()} ${DOC_LABEL[doc.docType]?.toLowerCase()} cannot be revised.`);
-    const { id: _id, createdAt: _c, updatedAt: _u, lines, status: _s, approvedAt: _aa, approvedById: _ab, sentAt: _sa, lostReason: _lr, billingAddress, shippingAddress, ...rest } = doc;
+    const { id: _id, createdAt: _c, updatedAt: _u, lines, status: _s, approvedAt: _aa, approvedById: _ab, sentAt: _sa, lostReason: _lr, billingAddress, shippingAddress, packages: _pk, irn: _irn, signedQr: _qr, ackNo: _an, ackDate: _ad, einvoiceStatus: _es, ewbNo: _ewb, ewbStatus: _ews, paidAmount: _pa, ...rest } = doc;
     const rev = await tx.salesDoc.create({
       data: {
         ...rest, billingAddress: billingAddress ?? undefined, shippingAddress: shippingAddress ?? undefined,
