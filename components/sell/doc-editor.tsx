@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { AlertTriangle, ArrowLeft, Copy, Link2, Loader2, Plus, Save, Send, Settings2, Trash2 } from "lucide-react";
 import Decimal from "decimal.js";
+import { keepsApprovedPrice } from "@/lib/approvals";
 import { Button } from "@/components/ui/button";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
@@ -40,7 +41,7 @@ const cellInput = "h-8 w-full rounded border border-transparent bg-transparent p
 
 export function DocEditor({ type, initial, data, leadId, leadLabel }: {
   type: SalesDocType;
-  initial: (SalesDocInput & { status?: string; docNo?: string; sourceLabels?: Record<string, string> }) | null;
+  initial: (SalesDocInput & { status?: string; docNo?: string; sourceLabels?: Record<string, string>; sourcePrices?: Record<string, { rate: string; discountPct: string }> }) | null;
   data: { supplierStateCode: string; defaultPriceListId: string | null; customers: Customer[]; items: EditorItem[]; terms: Terms[] };
   leadId?: string | null; leadLabel?: string | null;
 }) {
@@ -225,14 +226,16 @@ export function DocEditor({ type, initial, data, leadId, leadLabel }: {
                 const le = e.lines?.[i];
                 const it = l?.itemId ? itemById.get(l.itemId) : undefined;
                 const net = new Decimal(safe(l?.rate)).mul(new Decimal(100).sub(safe(l?.discountPct)).div(100));
-                const belowFloor = it && Number(it.floorPrice) > 0 && net.lt(it.floorPrice);
+                const src = l?.sourceLineId ? initial?.sourcePrices?.[l.sourceLineId] : undefined;
+                const carried = !!src && keepsApprovedPrice({ rate: safe(l?.rate), discountPct: safe(l?.discountPct), source: src });
+                const belowFloor = !carried && it && Number(it.floorPrice) > 0 && net.lt(it.floorPrice);
                 return (
                   <tr key={f.id} data-row={i} className="border-b border-border align-top last:border-0">
                     <td className="px-2 py-1.5 font-mono text-xs text-subtle">{i + 1}</td>
                     <td className="px-1 py-1">
                       {!l?.sourceLineId && <Combobox aria-label={`Item for line ${i + 1}`} value={l?.itemId} onChange={(v) => pickItem(i, v)} options={itemOptions} placeholder="Pick item, or type a free-text description below" className="h-8 border-transparent hover:border-border" />}
                       <textarea aria-label={`Description line ${i + 1}`} rows={Math.min(4, (l?.description ?? "").split("\n").length)} className={cn(cellInput, "mt-0.5 h-auto min-h-8 resize-y py-1 leading-snug")} aria-invalid={!!le?.description} {...register(`lines.${i}.description`)} />
-                      {l?.sourceLineId && <p className="px-1.5 text-xs text-subtle"><Link2 className="mr-1 inline size-3" />from {initial?.sourceLabels?.[l.sourceLineId] ?? "source"}</p>}
+                      {l?.sourceLineId && <p className="px-1.5 text-xs text-subtle"><Link2 className="mr-1 inline size-3" />from {initial?.sourceLabels?.[l.sourceLineId] ?? "source"}{src && (carried ? " · approved price" : " · price changed, approval rules apply")}</p>}
                       {le?.description && <p className="px-1.5 text-xs text-danger">{le.description.message}</p>}
                     </td>
                     <td className="px-1 py-1"><input aria-label={`HSN line ${i + 1}`} className={cn(cellInput, "font-mono")} aria-invalid={!!le?.hsnSac} title={le?.hsnSac?.message} {...register(`lines.${i}.hsnSac`)} /></td>

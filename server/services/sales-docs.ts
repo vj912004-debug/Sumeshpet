@@ -6,7 +6,7 @@ import { nextDocNo } from "../number-series";
 import { computeTotals, placeOfSupply } from "@/lib/tax";
 import { nextStatus, canDo, statusLabel, type DocAction, type SalesDocType } from "@/lib/doc-status";
 import { canConvert, CONVERTIBLE_STATUSES, HEADER_COPY_FIELDS, lineBalances, statusAfterConversion, validateConversion } from "@/lib/conversions";
-import { evaluateRules } from "@/lib/approvals";
+import { evaluateRules, priceMetrics } from "@/lib/approvals";
 import { withRevision } from "@/lib/number-series";
 import { BUSINESS_CONFIG, DOC_LABEL, DOC_ROUTE } from "@/lib/config";
 import { salesDocSchema, milestoneSchema, type SalesDocInput } from "@/lib/schemas/sell";
@@ -203,15 +203,20 @@ async function notifyRole(tx: Tx, companyId: string, roleKey: string, n: { title
 
 async function docMetrics(tx: Tx, doc: { id: string; docType: string; grandTotal: Prisma.Decimal; customerId: string }) {
   const lines = await tx.salesDocLine.findMany({ where: { docId: doc.id }, include: { item: { select: { floorPrice: true } } } });
-  const maxDiscountPct = lines.reduce((m, l) => Decimal.max(m, l.discountPct.toString()), new Decimal(0));
-  const belowFloorLines = lines.filter((l) => l.item && new Decimal(l.item.floorPrice.toString()).gt(0) && new Decimal(l.rate.toString()).mul(new Decimal(100).sub(l.discountPct.toString())).div(100).lt(l.item.floorPrice.toString())).length;
+  const sourceIds = lines.map((l) => l.sourceLineId).filter((x): x is string => !!x);
+  const sources = sourceIds.length ? await tx.salesDocLine.findMany({ where: { id: { in: sourceIds } }, select: { id: true, rate: true, discountPct: true } }) : [];
+  const srcById = new Map(sources.map((x) => [x.id, x]));
+  const { maxDiscountPct, belowFloorLines, carriedLines } = priceMetrics(lines.map((l) => {
+    const src = l.sourceLineId ? srcById.get(l.sourceLineId) : undefined;
+    return { rate: l.rate.toString(), discountPct: l.discountPct.toString(), floorPrice: l.item?.floorPrice.toString() ?? null, source: src ? { rate: src.rate.toString(), discountPct: src.discountPct.toString() } : null };
+  }));
   const customer = await tx.customer.findUniqueOrThrow({ where: { id: doc.customerId } });
   // Receivables arrive with accounts (Phase 3); until then exposure = opening balance
   // + other confirmed, not-yet-closed sales orders + this document.
   const openSo = await tx.salesDoc.aggregate({ where: { customerId: doc.customerId, docType: "SO", id: { not: doc.id }, status: { in: ["APPROVED", "SENT", "PARTIALLY_CONVERTED"] } }, _sum: { grandTotal: true } });
   const outstanding = new Decimal(customer.openingBalance.toString()).add(openSo._sum.grandTotal?.toString() ?? 0);
   return {
-    docType: doc.docType, maxDiscountPct: maxDiscountPct.toString(), grandTotal: doc.grandTotal.toString(),
+    docType: doc.docType, maxDiscountPct, carriedLines, grandTotal: doc.grandTotal.toString(),
     creditExposure: outstanding.add(doc.grandTotal.toString()).toString(), creditLimit: customer.creditLimit.toString(), belowFloorLines,
   };
 }
@@ -225,7 +230,8 @@ export async function submitDoc(ctx: ServiceCtx, docId: string, tx: Tx = prisma)
   if (doc.docType === "CPO" && !doc.customerPoNo) throw new BusinessError("Enter the customer's PO number before accepting it.", { fieldErrors: { customerPoNo: "Required" } });
 
   const rules = await tx.approvalRule.findMany({ where: { companyId: ctx.companyId, isActive: true } });
-  const triggered = evaluateRules(rules.map((r) => ({ ...r, threshold: r.threshold.toString() })), await docMetrics(tx, doc));
+  const metrics = await docMetrics(tx, doc);
+  const triggered = evaluateRules(rules.map((r) => ({ ...r, threshold: r.threshold.toString() })), metrics);
   const status = nextStatus(doc.docType as SalesDocType, doc.status, "submit", triggered.length > 0);
   const href = `${DOC_ROUTE[doc.docType]}/${doc.id}`;
   const no = docDisplayNo(doc);
@@ -241,7 +247,7 @@ export async function submitDoc(ctx: ServiceCtx, docId: string, tx: Tx = prisma)
     const n = await tx.paymentMilestone.count({ where: { docId: doc.id } });
     if (!n) await resetMilestones(tx, doc.id, doc.grandTotal.toString());
   }
-  await writeAudit({ companyId: ctx.companyId, user: ctx.user, action: "status", entity: "SalesDoc", entityId: doc.id, label: `${DOC_LABEL[doc.docType]} ${no}`, before: { status: doc.status }, after: { status, ...(triggered.length ? { approvalNeeded: triggered.map((t) => t.reason).join(" ") } : {}) } }, tx);
+  await writeAudit({ companyId: ctx.companyId, user: ctx.user, action: "status", entity: "SalesDoc", entityId: doc.id, label: `${DOC_LABEL[doc.docType]} ${no}`, before: { status: doc.status }, after: { status, ...(triggered.length ? { approvalNeeded: triggered.map((t) => t.reason).join(" ") } : {}), ...(metrics.carriedLines ? { approvedPriceCarried: `${metrics.carriedLines} line(s) keep the price approved on the source document` } : {}) } }, tx);
   return { status, triggered };
 }
 

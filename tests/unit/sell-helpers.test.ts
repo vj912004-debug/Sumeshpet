@@ -52,3 +52,26 @@ describe("lead score", () => {
     expect(hot).toBeGreaterThan(cold);
   });
 });
+
+import { keepsApprovedPrice, priceMetrics } from "@/lib/approvals";
+
+describe("approved price carries down the chain", () => {
+  const src = { rate: "500000", discountPct: "9" };
+  it("an unchanged converted line does not count towards discount or floor rules", () => {
+    const m = priceMetrics([{ rate: "500000", discountPct: "9", floorPrice: "480000", source: src }]);
+    expect(m).toEqual({ maxDiscountPct: "0", belowFloorLines: 0, carriedLines: 1 });
+  });
+  it("a lower discount or higher rate still counts as the approved price", () => {
+    expect(keepsApprovedPrice({ rate: "500000", discountPct: "5", source: src })).toBe(true);
+    expect(keepsApprovedPrice({ rate: "520000", discountPct: "9", source: src })).toBe(true);
+  });
+  it("a bigger discount, a lower net rate or a new line is checked again", () => {
+    expect(keepsApprovedPrice({ rate: "500000", discountPct: "10", source: src })).toBe(false);
+    expect(keepsApprovedPrice({ rate: "450000", discountPct: "5", source: src })).toBe(false);
+    const m = priceMetrics([
+      { rate: "500000", discountPct: "12", source: src },
+      { rate: "1000", discountPct: "8", floorPrice: "950" },
+    ]);
+    expect(m).toEqual({ maxDiscountPct: "12", belowFloorLines: 1, carriedLines: 0 });
+  });
+});

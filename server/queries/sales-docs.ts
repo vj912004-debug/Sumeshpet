@@ -137,7 +137,7 @@ export async function loadEditorData(user: CurrentUser) {
 }
 
 /** Existing draft → editor input. */
-export async function loadDocInput(user: CurrentUser, type: SalesDocType, id: string): Promise<(SalesDocInput & { status: string; docNo: string; sourceLabels: Record<string, string> }) | null> {
+export async function loadDocInput(user: CurrentUser, type: SalesDocType, id: string): Promise<(SalesDocInput & { status: string; docNo: string; sourceLabels: Record<string, string>; sourcePrices: Record<string, { rate: string; discountPct: string }> }) | null> {
   const d = await prisma.salesDoc.findFirst({ where: { id, companyId: user.companyId, docType: type }, include: { lines: { orderBy: { lineNo: "asc" } } } });
   if (!d) return null;
   const srcIds = d.lines.map((l) => l.sourceLineId).filter((x): x is string => !!x);
@@ -149,5 +149,6 @@ export async function loadDocInput(user: CurrentUser, type: SalesDocType, id: st
     paymentTerms: d.paymentTerms ?? "", deliveryTerms: d.deliveryTerms ?? "", warrantyTerms: d.warrantyTerms ?? "", otherTerms: d.otherTerms ?? "", notes: d.notes ?? "", internalNotes: d.internalNotes ?? "",
     lines: d.lines.map((l): DocLineInput => ({ itemId: l.itemId, description: l.description, hsnSac: l.hsnSac, uomCode: l.uomCode, qty: l.qty.toString(), rate: l.rate.toString(), discountPct: l.discountPct.toString(), taxRatePct: l.taxRatePct.toString(), sourceLineId: l.sourceLineId })),
     sourceLabels: Object.fromEntries(srcLines.map((s) => [s.id, withRevision(s.doc.docNo, s.doc.revision)])),
+    sourcePrices: Object.fromEntries(srcLines.map((s) => [s.id, { rate: s.rate.toString(), discountPct: s.discountPct.toString() }])),
   };
 }

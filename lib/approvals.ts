@@ -18,6 +18,34 @@ export type DocMetrics = {
 
 export type Triggered = { ruleId: string; metric: string; approverRoleKey: string; reason: string };
 
+export type PriceLine = {
+  rate: Decimal.Value;
+  discountPct: Decimal.Value;
+  floorPrice?: Decimal.Value | null;
+  /** price terms of the line it was converted from (that document was already approved) */
+  source?: { rate: Decimal.Value; discountPct: Decimal.Value } | null;
+};
+
+const net = (rate: Decimal.Value, disc: Decimal.Value) => new Decimal(rate).mul(new Decimal(100).sub(disc)).div(100);
+
+/** A converted line keeps its approved price when the discount is not higher and the net rate not lower. */
+export function keepsApprovedPrice(l: PriceLine): boolean {
+  if (!l.source) return false;
+  return new Decimal(l.discountPct).lte(l.source.discountPct) && net(l.rate, l.discountPct).gte(net(l.source.rate, l.source.discountPct));
+}
+
+/**
+ * Discount and floor-price metrics for approval. Lines carried over unchanged from an
+ * approved document are left out: that price was already approved upstream, so the
+ * proforma / sales order does not ask again. Only new or worsened prices count.
+ */
+export function priceMetrics(lines: PriceLine[]) {
+  const fresh = lines.filter((l) => !keepsApprovedPrice(l));
+  const maxDiscountPct = fresh.reduce((m, l) => Decimal.max(m, l.discountPct), new Decimal(0));
+  const belowFloorLines = fresh.filter((l) => l.floorPrice != null && new Decimal(l.floorPrice).gt(0) && net(l.rate, l.discountPct).lt(l.floorPrice)).length;
+  return { maxDiscountPct: maxDiscountPct.toString(), belowFloorLines, carriedLines: lines.length - fresh.length };
+}
+
 const inr = (v: Decimal.Value) => formatINR(new Decimal(v), 0);
 
 /** Evaluate approval rules for a document. Pure. */

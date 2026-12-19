@@ -1,5 +1,10 @@
 # Changelog
 
+## Phase 1.1: Approved price carries down the chain (2026-12-19)
+- A discount or below-floor price approved on a quotation is not asked for again on the proforma or sales order, as long as that line's discount is not higher and its net rate not lower. New lines and worsened prices still go to approval. Credit-limit and order-value rules are unchanged.
+- The editor marks converted lines "approved price" or "price changed, approval rules apply".
+- Fixed: the "Waiting for … to approve" hint now shows when the viewer has no action to take.
+
 ## Phase 1: Masters + Sell (2026-12-19)
 
 ### Added

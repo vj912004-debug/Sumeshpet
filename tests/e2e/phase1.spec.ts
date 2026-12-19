@@ -52,7 +52,8 @@ test("sell flow: quote with discount → owner approval → proforma → sales o
   const owner = await as(browser, "owner@demo.sumesh.local");
   await expect(owner.getByText(quoteNo).first()).toBeVisible();
   await owner.goto(quoteUrl);
-  await expect(owner.getByText(/Est\. margin/)).toBeVisible();
+  await expect(owner.getByRole("heading", { name: quoteNo })).toBeVisible();
+  await expect(owner.getByRole("tabpanel").getByText(/Est\. margin/)).toBeVisible();
   await owner.getByRole("button", { name: "Approve" }).first().click();
   await owner.getByRole("dialog").getByRole("button", { name: "Approve" }).click();
   await expect(owner.getByText("Approved").first()).toBeVisible();
@@ -64,16 +65,13 @@ test("sell flow: quote with discount → owner approval → proforma → sales o
   await sales.getByRole("dialog").getByRole("button", { name: "Create draft" }).click();
   await expect(sales).toHaveURL(/\/sell\/proforma\/[a-z0-9]+\/edit$/);
   await expect(sales.getByText("Lines linked to source document")).toBeVisible();
+  await expect(sales.getByText(/approved price/)).toBeVisible();
   await sales.getByRole("button", { name: "Save & submit" }).click();
   await expect(sales).toHaveURL(/\/sell\/proforma\/[a-z0-9]+$/);
   await expect(sales.getByRole("navigation", { name: "Document chain" }).getByText(quoteNo)).toBeVisible();
-  // the 9% discount carries over, so the proforma's own discount rule asks the owner again
-  await expect(sales.getByText("Pending approval").first()).toBeVisible();
-  await owner.goto(sales.url());
-  await owner.getByRole("button", { name: "Approve" }).first().click();
-  await owner.getByRole("dialog").getByRole("button", { name: "Approve" }).click();
-  await expect(owner.getByText("Approved").first()).toBeVisible();
-  await sales.reload();
+  // the 9% discount was approved on the quote and is unchanged, so no second approval
+  await expect(sales.getByText("Approved").first()).toBeVisible();
+  await expect(sales.getByText("Pending approval")).toHaveCount(0);
 
   await sales.getByRole("button", { name: "Convert to sales order" }).first().click();
   await sales.getByRole("dialog").getByRole("button", { name: "Create draft" }).click();

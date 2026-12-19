@@ -12,4 +12,4 @@
 The full client brief can be stored as `docs/MASTER_PROMPT.md`.
 
 ## Open questions for the client (kept configurable)
-Document sequence (PI before advance? Today every step is optional: QTN → [CPO] → [PI] → SO), whether a discount already approved on the quote should skip re-approval on the PI/SO (today each document's rules apply again), number-series formats, rental rate basis / minimum period / deposit, oil-test thresholds, approval limits, STERP export format, GSP / WhatsApp / IndiaMART / GST-verification providers.
+Document sequence (PI before advance? Today every step is optional: QTN → [CPO] → [PI] → SO), number-series formats, rental rate basis / minimum period / deposit, oil-test thresholds, approval limits, STERP export format, GSP / WhatsApp / IndiaMART / GST-verification providers.
