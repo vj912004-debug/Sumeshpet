@@ -16,7 +16,7 @@ export async function DocListPage({ type, searchParams }: { type: SalesDocType; 
   const me = await requirePagePermission(DOC_MODULE[type]!, "view");
   const { id } = await searchParams;
   const [rows, preview] = await Promise.all([loadDocList(me, type), id ? loadDocView(me, type, id) : null]);
-  return <DocListView type={type} rows={rows} preview={preview} canCreate={can(me.permissions, DOC_MODULE[type]!, "create")} />;
+  return <DocListView type={type} rows={rows} preview={preview} canCreate={type !== "TI" && can(me.permissions, DOC_MODULE[type]!, "create")} />;
 }
 
 export async function DocViewPage({ type, params }: { type: SalesDocType; params: Promise<{ id: string }> }) {

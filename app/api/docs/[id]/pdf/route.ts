@@ -32,6 +32,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const meta: [string, string][] = [];
   if (d.validUntil) meta.push(["Valid until", formatDate(d.validUntil)]);
   if (d.customerPoNo) meta.push(["Your PO", `${d.customerPoNo}${d.customerPoDate ? ` / ${formatDate(d.customerPoDate)}` : ""}`]);
+  if (d.periodFrom && d.periodTo) meta.push(["Billing period", `${formatDate(d.periodFrom)} – ${formatDate(d.periodTo)}`]);
   if (d.deliveryDate) meta.push(["Delivery by", formatDate(d.deliveryDate)]);
   const data: PdfData = {
     title: TITLE[d.docType] ?? DOC_LABEL[d.docType] ?? d.docType, docNo, docDate: d.docDate.toISOString(), status: statusLabel(d.docType, d.status), draft: ["DRAFT", "PENDING_APPROVAL", "CANCELLED"].includes(d.status),

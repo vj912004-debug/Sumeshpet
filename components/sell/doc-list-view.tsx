@@ -32,10 +32,19 @@ const FILTERS: { key: string; label: string; match: (s: string) => boolean }[] =
   { key: "all", label: "All", match: (s) => s !== "REVISED" },
 ];
 
+const TI_FILTERS: typeof FILTERS = [
+  { key: "open", label: "Drafts & posted", match: (s) => ["DRAFT", "PENDING_APPROVAL", "APPROVED", "SENT"].includes(s) },
+  { key: "draft", label: "Drafts to post", match: (s) => s === "DRAFT" },
+  { key: "posted", label: "Posted", match: (s) => ["APPROVED", "SENT"].includes(s) },
+  { key: "lost", label: "Cancelled", match: (s) => s === "CANCELLED" },
+  { key: "all", label: "All", match: () => true },
+];
+
 export function DocListView({ type, rows, preview, canCreate }: { type: SalesDocType; rows: DocListRow[]; preview: Awaited<ReturnType<typeof loadDocView>>; canCreate: boolean }) {
   const { selectedId, select } = useSplitSelection();
-  const [filter, setFilter] = React.useState("open");
-  const f = FILTERS.find((x) => x.key === filter)!;
+  const filters = type === "TI" ? TI_FILTERS : FILTERS;
+  const [filter, setFilter] = React.useState(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("status") === "DRAFT" ? "draft" : "open"));
+  const f = filters.find((x) => x.key === filter) ?? filters[0]!;
   const data = React.useMemo(() => rows.filter((r) => f.match(r.status)), [rows, f]);
   const t = TITLES[type];
   const base = DOC_ROUTE[type]!;
@@ -53,7 +62,7 @@ export function DocListView({ type, rows, preview, canCreate }: { type: SalesDoc
     { accessorKey: "salesperson", header: "Owner", size: 120, cell: ({ getValue }) => <span className="text-muted">{String(getValue())}</span> },
   ], [type]);
 
-  const openValue = rows.filter((r) => FILTERS[0]!.match(r.status)).reduce((s, r) => s + Number(r.grandTotal), 0);
+  const openValue = rows.filter((r) => filters[0]!.match(r.status)).reduce((s, r) => s + Number(r.grandTotal), 0);
 
   return (
     <>
@@ -63,7 +72,7 @@ export function DocListView({ type, rows, preview, canCreate }: { type: SalesDoc
           <DataTable data={data} columns={columns} getRowId={(r) => r.id} selectedId={selectedId} onSelect={(r) => select(r.id)} searchPlaceholder="Filter by number, customer, PO…" exportFileName={t.title.toLowerCase().replace(/ /g, "-")}
             toolbar={
               <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="Status filter">
-                {FILTERS.map((x) => {
+                {filters.map((x) => {
                   const n = rows.filter((r) => x.match(r.status)).length;
                   return <button key={x.key} type="button" role="radio" aria-checked={filter === x.key} onClick={() => setFilter(x.key)} className={cn("cursor-pointer rounded-full border px-2.5 py-0.5 text-xs", filter === x.key ? "border-foreground/60 bg-selected font-medium" : "border-border text-muted hover:bg-surface-2")}>{x.label} <span className="font-mono text-subtle">{n}</span></button>;
                 })}

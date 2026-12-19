@@ -20,6 +20,8 @@ import { LOST_REASONS } from "@/lib/lead-score";
 import { amountInWords } from "@/lib/amount-words";
 import { formatDate, formatDateTime, formatINR, formatIndianNumber } from "@/lib/format";
 import { convertDocAction, decideApprovalAction, docActionAction, reviseDocAction, saveMilestonesAction, submitDocAction } from "@/server/actions/sales";
+import { contractFromQuoteAction } from "@/server/actions/rent";
+import { amcFromQuoteAction } from "@/server/actions/serve";
 import type { loadDocView } from "@/server/queries/sales-docs";
 import { cn } from "@/lib/utils";
 
@@ -62,6 +64,15 @@ export function DocView({ data }: { data: ViewData }) {
     router.push(`${DOC_ROUTE[type]}/${r.data!.id}/edit`);
   };
 
+  const createSpecial = async (op: "rental" | "amc") => {
+    setBusy(op);
+    const r = op === "rental" ? await contractFromQuoteAction(doc.id) : await amcFromQuoteAction(doc.id);
+    setBusy(null);
+    if (!r.ok) return void toast.error(r.error);
+    toast.success(op === "rental" ? "Rental contract created as draft" : "AMC contract created as draft");
+    router.push(op === "rental" ? `/rent/contracts/${r.data!.id}` : `/serve/amc?id=${r.data!.id}`);
+  };
+
   // Chain: existing docs + ghost chips for possible conversions
   const nodes: ChainNode[] = data.chain.map((c) => ({ type: c.type, docNo: c.docNo, href: c.href, current: c.current, status: c.status }));
   for (const c of data.conversions) if (!data.chain.some((x) => x.type === c.to && x.status !== "CANCELLED")) nodes.push({ type: c.to, convertLabel: c.label });
@@ -76,6 +87,7 @@ export function DocView({ data }: { data: ViewData }) {
     next.push({ label: "Reject", icon: ThumbsDown, onClick: () => setDecide({ id: myPending[0]!.id, approve: false }) });
   }
   if (["APPROVED", "SENT", "PARTIALLY_CONVERTED"].includes(doc.status)) {
+    data.special.forEach((sp) => next.push({ label: sp.label, icon: GitBranch, primary: doc.status !== "APPROVED", onClick: () => void createSpecial(sp.op) }));
     data.conversions.forEach((c, i) => next.push({ label: c.label, icon: GitBranch, primary: i === 0 && doc.status !== "APPROVED", onClick: () => setConvertTo(c.to) }));
     if (can("markSent") && perms.edit && doc.status === "APPROVED") next.unshift({ label: "Send to customer", icon: Send, primary: true, onClick: () => setSendOpen(true) });
   }

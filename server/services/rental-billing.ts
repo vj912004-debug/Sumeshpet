@@ -10,7 +10,7 @@ import { BusinessError, type ServiceCtx, type Tx } from "./types";
 
 const toDate = (s: string) => new Date(`${s}T00:00:00Z`);
 
-async function contractPlan(tx: Tx, contractId: string, periodFrom: string, periodTo: string, asOf: string) {
+export async function contractPlan(tx: Tx, contractId: string, periodFrom: string, periodTo: string, asOf: string) {
   const c = await tx.rentalContract.findUniqueOrThrow({ where: { id: contractId }, include: { lines: { include: { machine: true }, orderBy: { lineNo: "asc" } }, damages: { where: { status: "ASSESSED" }, include: {} } } });
   const lines: BillableLine[] = c.lines.map((l) => ({
     id: l.id, description: l.description, machineLabel: `${l.machine.code} (Sr. ${l.machine.serialNo})`, rate: l.rate.toString(), hsnSac: l.hsnSac, taxRatePct: l.taxRatePct.toString(),

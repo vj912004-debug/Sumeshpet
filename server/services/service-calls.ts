@@ -89,15 +89,29 @@ export async function saveCall(ctx: ServiceCtx, input: CallInput & { amcContract
 }
 
 /** Public QR form on a Sumesh machine: raises a call without a login (rate-limited by the caller). */
+/**
+ * What a QR sticker points at: a customer's transformer / machine, or one of our rental machines
+ * while it is on hire (the call then goes to the hirer's site). Returns null for unknown stickers.
+ */
+export async function resolveQr(token: string) {
+  const eq = await prisma.customerEquipment.findUnique({ where: { qrToken: token }, include: { customer: { select: { name: true } } } });
+  if (eq) return eq.isActive ? { kind: "equipment" as const, companyId: eq.companyId, customerId: eq.customerId, customerName: eq.customer.name, label: eq.name, serialNo: eq.serialNo ?? "", equipmentId: eq.id, rentalMachineId: null, siteAddressId: eq.siteAddressId } : null;
+  const m = await prisma.rentalMachine.findUnique({ where: { qrToken: token } });
+  if (!m || !m.isActive) return null;
+  const line = await prisma.rentalContractLine.findFirst({ where: { machineId: m.id, status: "DISPATCHED" }, include: { contract: { select: { customerId: true, customerName: true, siteAddressId: true } } } });
+  return { kind: "rental" as const, companyId: m.companyId, customerId: line?.contract.customerId ?? null, customerName: line?.contract.customerName ?? null, label: m.name, serialNo: m.serialNo, equipmentId: null, rentalMachineId: m.id, siteAddressId: line?.contract.siteAddressId ?? null };
+}
+
 export async function raiseCallFromQr(token: string, input: { name: string; phone: string; description: string }) {
-  const eq = await prisma.customerEquipment.findUnique({ where: { qrToken: token } });
-  if (!eq || !eq.isActive) throw new BusinessError("This QR code is not recognised.");
-  const fy = await prisma.financialYear.findFirst({ where: { companyId: eq.companyId, isClosed: false, startDate: { lte: new Date() }, endDate: { gte: new Date() } } });
+  const q = await resolveQr(token);
+  if (!q) throw new BusinessError("This QR code is not recognised.");
+  if (!q.customerId) throw new BusinessError("This machine is not on hire right now. Please call us directly.");
+  const fy = await prisma.financialYear.findFirst({ where: { companyId: q.companyId, isClosed: false, startDate: { lte: new Date() }, endDate: { gte: new Date() } } });
   if (!fy) throw new BusinessError("We cannot take requests right now; please call us.");
-  const recent = await prisma.serviceCall.count({ where: { equipmentId: eq.id, source: "QR", createdAt: { gte: new Date(Date.now() - 3600000) } } });
+  const recent = await prisma.serviceCall.count({ where: { ...(q.equipmentId ? { equipmentId: q.equipmentId } : { rentalMachineId: q.rentalMachineId }), source: "QR", createdAt: { gte: new Date(Date.now() - 3600000) } } });
   if (recent >= 3) throw new BusinessError("A request for this machine was just raised. Our team will contact you.");
-  return prisma.$transaction((tx) => saveCall({ companyId: eq.companyId, user: null, branchId: null, fyId: fy.id }, {
-    customerId: eq.customerId, equipmentId: eq.id, siteAddressId: eq.siteAddressId, kind: "BREAKDOWN", priority: "HIGH", source: "QR",
+  return prisma.$transaction((tx) => saveCall({ companyId: q.companyId, user: null, branchId: null, fyId: fy.id }, {
+    customerId: q.customerId!, equipmentId: q.equipmentId, rentalMachineId: q.rentalMachineId, siteAddressId: q.siteAddressId, kind: "BREAKDOWN", priority: "HIGH", source: "QR",
     description: input.description, reportedBy: input.name, contactPhone: input.phone,
   }, tx));
 }

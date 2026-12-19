@@ -58,7 +58,15 @@ export async function loadDocView(user: CurrentUser, type: SalesDocType, id: str
   const hasCost = doc.lines.some((l) => l.unitCost !== null);
   const conversions = CONVERTIBLE_STATUSES.includes(doc.status) ? conversionsFor(type, doc.kind).filter((c) => canAccessDoc(user.permissions, c.to, doc.kind, "create")) : [];
 
+  // Rental and AMC contracts are not sales documents, so they are offered as special actions.
+  const special: { op: "rental" | "amc"; label: string }[] = [];
+  if (type === "QTN" && CONVERTIBLE_STATUSES.includes(doc.status) && !chain.some((c) => (c.type === "RC" || c.type === "AMC") && c.status !== "CANCELLED")) {
+    if (doc.kind === "RENTAL" && can(user.permissions, "rent.contract", "create")) special.push({ op: "rental", label: "Create rental contract" });
+    if (doc.kind === "SERVICE" && can(user.permissions, "serve.amc", "create")) special.push({ op: "amc", label: "Create AMC contract" });
+  }
+
   return {
+    special,
     doc: {
       id: doc.id, docType: type, docNo: withRevision(doc.docNo, doc.revision), baseNo: doc.docNo, revision: doc.revision, status: doc.status, kind: doc.kind,
       docDate: iso(doc.docDate), customerId: doc.customerId, customerCode: doc.customer.code, customerName: doc.customerName, billingGstin: doc.billingGstin ?? "",

@@ -6,7 +6,7 @@ import { GST_STATES } from "@/lib/gstin";
 
 const FONT_DIR = path.join(process.cwd(), "public/fonts/pdf");
 let registered = false;
-function registerFonts() {
+export function registerFonts() {
   if (registered) return;
   // Latin + latin-ext (the ext subset carries the ₹ glyph); react-pdf falls back across the family list.
   Font.register({ family: "Inter", fonts: [400, 600, 700].map((w) => ({ src: path.join(FONT_DIR, `inter-latin-${w}-normal.woff`), fontWeight: w })) });
