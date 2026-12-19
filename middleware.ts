@@ -9,7 +9,9 @@ const SESSION_COOKIES = ["better-auth.session_token", "__Secure-better-auth.sess
 export function middleware(req: NextRequest) {
   const hasSession = SESSION_COOKIES.some((c) => req.cookies.has(c));
   const { pathname } = req.nextUrl;
-  if (!hasSession && pathname !== "/login") {
+  // public: login, the QR service-request form, the technician service worker
+  const isPublic = pathname === "/login" || pathname.startsWith("/q/") || pathname === "/sw.js";
+  if (!hasSession && !isPublic) {
     const url = new URL("/login", req.url);
     if (pathname !== "/") url.searchParams.set("next", pathname);
     return NextResponse.redirect(url);

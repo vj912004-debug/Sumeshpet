@@ -1,11 +1,12 @@
 import type { PrismaClient } from "@prisma/client";
+import { RENT_SERVE_JOBS } from "./rent-serve";
 
 /**
  * Job registry. Each phase adds jobs here; the worker creates the queue,
  * registers the handler and (if `cron` is set) the schedule in Asia/Kolkata.
  *
- * Planned: rental.monthly-invoices (P2), amc.generate-visits (P2),
- * reminders.* (P1–P3), einvoice.retry (P3), backup.nightly (P4), ai.owner-briefing (P5).
+ * Phase 2: rental monthly invoices, fleet status, AMC tasks, SLA alerts (./rent-serve.ts).
+ * Planned: einvoice.retry (P3), backup.nightly (P4), ai.owner-briefing (P5).
  */
 export type JobDef = {
   name: string;
@@ -34,4 +35,5 @@ export const JOBS: JobDef[] = [
       return { sessions: s.count, verifications: v.count };
     },
   },
+  ...RENT_SERVE_JOBS,
 ];

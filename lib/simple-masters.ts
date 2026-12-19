@@ -102,6 +102,25 @@ const DEFS = {
     columns: [{ key: "name", label: "Rule" }, { key: "docType", label: "Document", format: "options" }, { key: "metric", label: "Condition", format: "options" }, { key: "threshold", label: "Threshold", mono: true }, { key: "approverRoleKey", label: "Approver", format: "options" }],
     schema: z.object({ id, name: z.string().trim().min(2), docType: z.string(), metric: z.string(), threshold: z.string().regex(/^\d+(\.\d{1,2})?$/).default("0"), approverRoleKey: z.string() }),
   },
+  oilTestParameter: {
+    title: "Oil test parameters", description: "Tests on lab reports and site readings, with the warn and fail limits that flag a transformer.", model: "oilTestParameter", entity: "OilTestParameter", module: "settings.masters", path: "/settings/masters",
+    labelField: "name", uniqueField: "code",
+    fields: [
+      { name: "code", label: "Code", type: "text", required: true, mono: true, hint: "e.g. BDV, PPM, TAND" },
+      { name: "name", label: "Name", type: "text", required: true },
+      { name: "unit", label: "Unit", type: "text", required: true, hint: "kV, ppm, mg KOH/g" },
+      { name: "direction", label: "Good when", type: "select", required: true, options: [{ value: "MIN", label: "At or above the limit (e.g. BDV)" }, { value: "MAX", label: "At or below the limit (e.g. moisture)" }] },
+      { name: "warnLimit", label: "Warn limit", type: "number", hint: "Optional early warning" },
+      { name: "failLimit", label: "Fail limit", type: "number" },
+      { name: "sortOrder", label: "Order", type: "number" },
+    ],
+    columns: [{ key: "code", label: "Code", mono: true }, { key: "name", label: "Name" }, { key: "unit", label: "Unit" }, { key: "direction", label: "Good when", format: "options" }, { key: "warnLimit", label: "Warn", mono: true }, { key: "failLimit", label: "Fail", mono: true }],
+    schema: z.object({
+      id, code: z.string().trim().toUpperCase().min(2).max(10), name: z.string().trim().min(2), unit: z.string().trim().min(1), direction: z.enum(["MIN", "MAX"]),
+      warnLimit: z.union([z.literal(""), z.null(), z.string().regex(/^\d+(\.\d{1,4})?$/)]).transform((v) => (v ? v : null)).optional(),
+      failLimit: z.string().regex(/^\d+(\.\d{1,4})?$/, "Enter a number"), sortOrder: z.coerce.number().int().default(0),
+    }),
+  },
 } satisfies Record<string, SimpleMasterDef>;
 
 export type SimpleMasterKey = keyof typeof DEFS;

@@ -3,7 +3,7 @@ import * as React from "react";
 import { toast } from "sonner";
 import { EyeOff, ShieldCheck } from "lucide-react";
 import { NAV } from "@/lib/nav";
-import { ACTIONS, OWNER_ROLE, type Action } from "@/lib/permissions";
+import { ACTIONS, OWNER_ROLE, SENSITIVE_FIELDS, type Action } from "@/lib/permissions";
 import { togglePermission, toggleHiddenField } from "@/server/actions/settings";
 import { PageHeader } from "@/components/shell/split-view";
 import { Checkbox, Switch } from "@/components/ui/overlay";
@@ -12,14 +12,6 @@ import { cn } from "@/lib/utils";
 
 type RoleRow = { id: string; key: string; name: string; description: string; users: number; grants: string[]; hidden: string[] };
 
-/** Sensitive fields that can be hidden per role (enforced in UI and API). */
-const SENSITIVE_FIELDS = [
-  { entity: "Item", field: "standardCost", label: "Item standard cost" },
-  { entity: "Item", field: "lastPurchaseRate", label: "Item last purchase rate" },
-  { entity: "SalesDocLine", field: "unitCost", label: "Line cost (quotes, orders)" },
-  { entity: "SalesDocLine", field: "marginPct", label: "Line margin %" },
-  { entity: "SalesDoc", field: "estimatedMargin", label: "Document margin" },
-];
 
 export function RolesView({ roles, canEdit }: { roles: RoleRow[]; canEdit: boolean }) {
   const [activeId, setActiveId] = React.useState(roles[0]?.id);

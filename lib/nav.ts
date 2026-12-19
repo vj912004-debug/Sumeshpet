@@ -64,7 +64,9 @@ export const NAV: NavGroup[] = [
       { module: "serve.schedule", label: "Technician schedule", href: "/serve/schedule", phase: 2 },
       { module: "serve.site-report", label: "Site reports", href: "/serve/site-reports", phase: 2 },
       { module: "serve.lab", label: "Oil lab reports", href: "/serve/lab", phase: 2, keywords: ["bdv", "ppm"] },
-      { module: "serve.amc", label: "AMC contracts", href: "/serve/amc", phase: 2 },
+      { module: "serve.amc", label: "AMC contracts", href: "/serve/amc", phase: 2, keywords: ["maintenance contract", "renewal"] },
+      { module: "serve.equipment", label: "Equipment & oil trends", href: "/serve/equipment", phase: 2, keywords: ["transformer", "warranty", "oil history", "qr"] },
+      { module: "serve.expense", label: "Expense claims", href: "/serve/expenses", phase: 2, keywords: ["ta da", "travel"] },
     ],
   },
   {
@@ -79,7 +81,7 @@ export const NAV: NavGroup[] = [
   {
     key: "money", label: "Money", icon: "IndianRupee",
     items: [
-      { module: "money.invoice", label: "Tax invoices", href: "/money/invoices", phase: 3, keywords: ["ti", "e-invoice"] },
+      { module: "money.invoice", label: "Tax invoices", href: "/money/invoices", phase: 2, keywords: ["ti", "e-invoice"] },
       { module: "money.receipt", label: "Receipts", href: "/money/receipts", phase: 3 },
       { module: "money.payment", label: "Payments", href: "/money/payments", phase: 3 },
       { module: "money.ledger", label: "Ledgers & journals", href: "/money/ledgers", phase: 3 },
@@ -119,7 +121,7 @@ export const NAV: NavGroup[] = [
 ];
 
 /** The phase that is live now; screens with a higher phase show a "coming in Phase N" page. */
-export const CURRENT_PHASE = 1;
+export const CURRENT_PHASE = 2;
 
 export const ALL_NAV_ITEMS: NavItem[] = NAV.flatMap((g) => g.items);
 

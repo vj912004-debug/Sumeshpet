@@ -7,7 +7,7 @@ import { SIMPLE_MASTERS, type SimpleMasterKey } from "@/lib/simple-masters";
 import { MastersTabs } from "./masters-tabs";
 
 export const metadata: Metadata = { title: "Masters & GST rates" };
-const KEYS: SimpleMasterKey[] = ["taxRate", "uom", "priceList", "terms", "location"];
+const KEYS: SimpleMasterKey[] = ["taxRate", "uom", "priceList", "terms", "location", "oilTestParameter"];
 
 export default async function MastersPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const me = await requirePagePermission("settings.masters", "view");
@@ -15,7 +15,7 @@ export default async function MastersPage({ searchParams }: { searchParams: Prom
   const data = await Promise.all(KEYS.map((k) => loadSimpleMaster(me.companyId, k)));
   return (
     <>
-      <PageHeader title="Masters & GST rates" description="Small lists used everywhere: GST rates, units, price lists, terms templates and stock locations." />
+      <PageHeader title="Masters & GST rates" description="Small lists used everywhere: GST rates, units, price lists, terms templates, stock locations and oil test limits." />
       <MastersTabs tab={KEYS.includes(tab as SimpleMasterKey) ? (tab as SimpleMasterKey) : "taxRate"} canEdit={can(me.permissions, "settings.masters", "edit")}
         tabs={KEYS.map((k, i) => ({ key: k, title: SIMPLE_MASTERS[k].title, rows: data[i]! }))} />
     </>

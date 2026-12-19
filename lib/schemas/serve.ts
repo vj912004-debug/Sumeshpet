@@ -137,3 +137,14 @@ export const expenseSchema = z.object({
   note: optText,
   lines: z.array(z.object({ kind: z.enum(["TRAVEL", "STAY", "DA", "LOCAL", "OTHER"]), description: z.string().trim().min(1), amount: money })).min(1, "Add at least one expense"),
 });
+export type ExpenseInput = z.input<typeof expenseSchema>;
+
+/** Site safety and work checklist shown in the technician wizard. */
+export const SITE_CHECKS = [
+  "Work permit / shutdown clearance received",
+  "Earthing of plant and transformer checked",
+  "Hoses and connections leak-free",
+  "Oil sample taken before work",
+  "Oil sample taken after work",
+  "Site cleaned and oil spills removed",
+];
