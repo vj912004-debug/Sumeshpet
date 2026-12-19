@@ -22,6 +22,9 @@ import { formatDate, formatDateTime, formatINR, formatIndianNumber } from "@/lib
 import { convertDocAction, decideApprovalAction, docActionAction, reviseDocAction, saveMilestonesAction, submitDocAction } from "@/server/actions/sales";
 import { contractFromQuoteAction } from "@/server/actions/rent";
 import { amcFromQuoteAction } from "@/server/actions/serve";
+import { workOrdersFromSoAction } from "@/server/actions/make";
+import { generateIrnAction } from "@/server/actions/money";
+import { InvoiceCollectionTab, InvoiceDialogs, InvoiceDispatchTab, useInvoiceActions, type InvoiceDialog } from "@/components/money/invoice-panel";
 import type { loadDocView } from "@/server/queries/sales-docs";
 import { cn } from "@/lib/utils";
 
@@ -37,6 +40,10 @@ export function DocView({ data }: { data: ViewData }) {
   const [reason, setReason] = React.useState<"cancel" | "markLost" | null>(null);
   const [decide, setDecide] = React.useState<{ id: string; approve: boolean } | null>(null);
   const [sendOpen, setSendOpen] = React.useState(false);
+  const [invDialog, setInvDialog] = React.useState<InvoiceDialog>(null);
+  const inv = useInvoiceActions();
+  const money = data.money;
+  const posted = ["APPROVED", "SENT"].includes(doc.status);
   const pending = data.approvals.filter((a) => a.status === "PENDING");
   const myPending = pending.filter((a) => perms.approve && (perms.roleKey === "owner" || perms.roleKey === a.approverRoleKey));
   const can = (a: string) => data.actions.includes(a as never);
@@ -91,6 +98,22 @@ export function DocView({ data }: { data: ViewData }) {
     data.conversions.forEach((c, i) => next.push({ label: c.label, icon: GitBranch, primary: i === 0 && doc.status !== "APPROVED", onClick: () => setConvertTo(c.to) }));
     if (can("markSent") && perms.edit && doc.status === "APPROVED") next.unshift({ label: "Send to customer", icon: Send, primary: true, onClick: () => setSendOpen(true) });
   }
+  if (perms.workOrder) next.unshift({ label: "Create work orders", icon: GitBranch, primary: true, onClick: () => void (async () => {
+    setBusy("wo");
+    const r = await workOrdersFromSoAction(doc.id);
+    setBusy(null);
+    if (!r.ok) return void toast.error(r.error);
+    toast.success(`Created ${r.data!.docNos.join(", ")}`);
+    router.push(r.data!.ids.length === 1 ? `/make/work-orders/${r.data!.ids[0]}` : "/make/work-orders");
+  })() });
+  if (type === "TI" && money && posted) {
+    const m = money;
+    if (m.perms.dispatch && (m.einvoice.status === "PENDING" || m.einvoice.status === "FAILED")) next.unshift({ label: m.einvoice.status === "FAILED" ? "Retry IRN" : "Generate IRN", icon: Send, primary: true, onClick: () => void inv.act("irn", () => generateIrnAction(doc.id), "IRN generated") });
+    else if (m.perms.dispatch && doc.kind === "MACHINE" && m.ewb.status !== "GENERATED" && !m.commissioning) next.push({ label: m.transport.distanceKm ? "Transport & e-way bill" : "Enter transport details", icon: Send, onClick: () => setInvDialog("transport") });
+    if (m.perms.dispatch && doc.kind === "MACHINE" && !m.commissioning && m.ewb.status === "GENERATED") next.push({ label: "Record commissioning", icon: CheckCheck, primary: true, onClick: () => setInvDialog("commission") });
+    if (m.perms.receipt && Number(m.balance) > 0) next.push({ label: "Record receipt", icon: Plus, onClick: () => router.push(`/money/receipts?new=1&customer=${doc.customerId}&invoice=${doc.id}`) });
+    if (m.perms.creditNote) next.push({ label: "Credit note", icon: XCircle, onClick: () => setInvDialog("creditNote") });
+  }
   const hint = doc.status === "PENDING_APPROVAL" && !myPending.length ? `Waiting for ${pending.map((p) => ROLE_NAME[p.approverRoleKey] ?? p.approverRoleKey).join(", ")} to approve` : undefined;
 
   return (
@@ -129,8 +152,10 @@ export function DocView({ data }: { data: ViewData }) {
 
       <DocChainStrip nodes={nodes} onConvert={(t) => setConvertTo(t as SalesDocType)} />
       <NextBestActionBar actions={next} hint={hint} />
-      {busy && <p className="flex items-center gap-2 text-sm text-muted"><Loader2 className="size-4 animate-spin" /> Working…</p>}
+      {(busy || inv.busy) && <p className="flex items-center gap-2 text-sm text-muted"><Loader2 className="size-4 animate-spin" /> Working…</p>}
       {doc.status === "CANCELLED" && <p className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">Cancelled: {doc.cancelledReason}</p>}
+      {type === "CN" && money && <p className="rounded-md bg-surface-2 px-3 py-2 text-sm">Credit note{money.parentInvoice && <> against <Link className="font-mono text-info hover:underline" href={`/money/invoices/${money.parentInvoice.id}`}>{money.parentInvoice.no}</Link></>}{money.creditNoteReason && <> — {money.creditNoteReason}</>}</p>}
+      {type === "TI" && money && posted && Number(money.balance) > 0 && money.overdueDays > 0 && <p className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{formatINR(money.balance)} overdue by {money.overdueDays} days.</p>}
       {doc.status === "LOST" && <p className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">Lost: {doc.lostReason}</p>}
       {doc.status === "REVISED" && <p className="rounded-md bg-surface-2 px-3 py-2 text-sm text-muted">This revision was superseded. {data.revisions[0] && <Link className="text-info hover:underline" href={data.revisions[0].href}>Open latest ({data.revisions[0].no})</Link>}</p>}
       {data.approvals.filter((a) => a.status === "REJECTED").slice(0, 1).map((a) => doc.status === "DRAFT" && <p key={a.id} className="rounded-md bg-accent-soft px-3 py-2 text-sm">Rejected by {a.decidedBy}: “{a.comment}”. Edit and submit again.</p>)}
@@ -140,6 +165,8 @@ export function DocView({ data }: { data: ViewData }) {
           <TabsTrigger value="lines">Details</TabsTrigger>
           <TabsTrigger value="approvals">Approvals{pending.length > 0 && ` (${pending.length})`}</TabsTrigger>
           {type === "SO" && <TabsTrigger value="plan">Payment plan</TabsTrigger>}
+          {type === "TI" && money && <TabsTrigger value="dispatch">Dispatch &amp; e-invoice</TabsTrigger>}
+          {type === "TI" && money && posted && <TabsTrigger value="collection">Collection{Number(money.balance) > 0 && money.overdueDays > 0 ? " · overdue" : ""}</TabsTrigger>}
           {data.revisions.length > 1 && <TabsTrigger value="revisions">Revisions ({data.revisions.length})</TabsTrigger>}
           <TabsTrigger value="files">Files ({data.extras.attachments.length})</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
@@ -232,6 +259,8 @@ export function DocView({ data }: { data: ViewData }) {
 
         {type === "SO" && <TabsContent value="plan" className="pt-4"><MilestonesEditor docId={doc.id} grandTotal={doc.grandTotal} milestones={data.milestones} editable={perms.edit && !["CANCELLED", "CLOSED"].includes(doc.status)} /></TabsContent>}
 
+        {type === "TI" && money && <TabsContent value="dispatch" className="pt-4"><InvoiceDispatchTab docId={doc.id} kind={doc.kind} status={doc.status} money={money} onOpen={setInvDialog} act={inv.act} /></TabsContent>}
+        {type === "TI" && money && posted && <TabsContent value="collection" className="pt-4"><InvoiceCollectionTab docId={doc.id} customerId={doc.customerId} grandTotal={doc.grandTotal} money={money} onCreditNote={() => setInvDialog("creditNote")} /></TabsContent>}
         <TabsContent value="revisions" className="pt-4">
           <ul className="divide-y divide-border rounded-lg border border-border">
             {data.revisions.map((r) => (
@@ -246,6 +275,7 @@ export function DocView({ data }: { data: ViewData }) {
       <ConvertDialog key={convertTo ?? "none"} target={convertTo} onClose={() => setConvertTo(null)} docId={doc.id} sourceNo={doc.docNo} lines={lines} />
       <ReasonDialog kind={reason} onClose={() => setReason(null)} onConfirm={(text) => act(reason!, () => docActionAction(doc.id, reason!, text), reason === "cancel" ? "Document cancelled" : "Marked as lost")} />
       <DecideDialog d={decide} onClose={() => setDecide(null)} onConfirm={(comment) => act("decide", () => decideApprovalAction(decide!.id, decide!.approve, comment), decide!.approve ? "Approved" : "Rejected — sent back to draft")} />
+      {type === "TI" && money && <InvoiceDialogs open={invDialog} onClose={() => setInvDialog(null)} docId={doc.id} docDate={doc.docDate} status={doc.status} money={money} lines={lines} act={inv.act} />}
       <SendDialog open={sendOpen} onOpenChange={setSendOpen} doc={doc} pdfHref={pdfHref} canMark={can("markSent") && perms.edit} onSent={() => act("send", () => docActionAction(doc.id, "markSent"), "Marked as sent")} />
     </div>
   );

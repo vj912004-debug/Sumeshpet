@@ -10,6 +10,7 @@ import { canAccessDoc } from "@/lib/doc-access";
 import { DOC_ROUTE, docModule } from "@/lib/config";
 import { withRevision } from "@/lib/number-series";
 import { GST_STATES } from "@/lib/gstin";
+import { canCancelIrn, IRN_CANCEL_HOURS } from "@/lib/einvoice";
 import type { DocLineInput, SalesDocInput } from "@/lib/schemas/sell";
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : "");
@@ -17,6 +18,8 @@ const iso = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : 
 export type DocListRow = {
   id: string; docNo: string; docDate: string; customerName: string; city: string; status: string; kind: string; grandTotal: string;
   validUntil: string; deliveryDate: string; customerPoNo: string; salesperson: string;
+  /** tax invoices only */
+  balance: string; einvoiceStatus: string | null; overdue: boolean;
 };
 
 export async function loadDocList(user: CurrentUser, type: SalesDocType): Promise<DocListRow[]> {
@@ -24,14 +27,17 @@ export async function loadDocList(user: CurrentUser, type: SalesDocType): Promis
     where: { companyId: user.companyId, docType: type },
     orderBy: [{ docDate: "desc" }, { docNo: "desc" }, { revision: "desc" }],
     take: 2000,
-    select: { id: true, docNo: true, revision: true, docDate: true, customerName: true, shippingAddress: true, status: true, kind: true, grandTotal: true, validUntil: true, deliveryDate: true, customerPoNo: true, salespersonId: true },
+    select: { id: true, docNo: true, revision: true, docDate: true, customerName: true, shippingAddress: true, status: true, kind: true, grandTotal: true, validUntil: true, deliveryDate: true, customerPoNo: true, salespersonId: true, paidAmount: true, einvoiceStatus: true, dueDate: true },
   });
   const users = await prisma.user.findMany({ where: { companyId: user.companyId }, select: { id: true, name: true } });
   const uname = new Map(users.map((u) => [u.id, u.name]));
+  const today = new Date().toISOString().slice(0, 10);
   return docs.map((d) => ({
     id: d.id, docNo: withRevision(d.docNo, d.revision), docDate: iso(d.docDate), customerName: d.customerName,
     city: ((d.shippingAddress ?? {}) as { city?: string }).city ?? "", status: d.status, kind: d.kind, grandTotal: d.grandTotal.toString(),
     validUntil: iso(d.validUntil), deliveryDate: iso(d.deliveryDate), customerPoNo: d.customerPoNo ?? "", salesperson: d.salespersonId ? (uname.get(d.salespersonId) ?? "") : "",
+    balance: (Number(d.grandTotal) - Number(d.paidAmount)).toFixed(2), einvoiceStatus: d.einvoiceStatus,
+    overdue: ["APPROVED", "SENT"].includes(d.status) && !!d.dueDate && iso(d.dueDate) < today && Number(d.grandTotal) - Number(d.paidAmount) > 0.5,
   }));
 }
 
@@ -41,13 +47,14 @@ export async function loadDocView(user: CurrentUser, type: SalesDocType, id: str
     include: { lines: { orderBy: { lineNo: "asc" } }, milestones: { orderBy: { seq: "asc" } }, customer: { select: { code: true, creditLimit: true, openingBalance: true } } },
   });
   if (!doc) return null;
-  const [chain, balances, approvals, revisions, extras, users] = await Promise.all([
+  const [chain, balances, approvals, revisions, extras, users, money] = await Promise.all([
     getChain(doc.id),
     getBalances(doc.id),
     prisma.approvalRequest.findMany({ where: { companyId: user.companyId, docId: doc.id }, orderBy: { createdAt: "desc" } }),
     prisma.salesDoc.findMany({ where: { companyId: user.companyId, docType: type, docNo: doc.docNo }, orderBy: { revision: "desc" }, select: { id: true, revision: true, status: true, docDate: true, grandTotal: true } }),
     loadExtras(user.companyId, "SalesDoc", [doc.id], 300, user.permissions),
     prisma.user.findMany({ where: { companyId: user.companyId }, select: { id: true, name: true } }),
+    type === "TI" || type === "CN" ? loadInvoiceMoney(user, doc) : null,
   ]);
   const uname = new Map(users.map((u) => [u.id, u.name]));
   const hideCost = isFieldHidden(user.permissions, "SalesDocLine", "unitCost");
@@ -67,6 +74,7 @@ export async function loadDocView(user: CurrentUser, type: SalesDocType, id: str
 
   return {
     special,
+    money,
     doc: {
       id: doc.id, docType: type, docNo: withRevision(doc.docNo, doc.revision), baseNo: doc.docNo, revision: doc.revision, status: doc.status, kind: doc.kind,
       docDate: iso(doc.docDate), customerId: doc.customerId, customerCode: doc.customer.code, customerName: doc.customerName, billingGstin: doc.billingGstin ?? "",
@@ -102,8 +110,43 @@ export async function loadDocView(user: CurrentUser, type: SalesDocType, id: str
     perms: {
       edit: canAccessDoc(user.permissions, type, doc.kind, "edit"), approve: can(user.permissions, mod, "approve"), cancel: canAccessDoc(user.permissions, type, doc.kind, "cancel"),
       roleKey: user.roleKey,
+      workOrder: type === "SO" && doc.kind === "MACHINE" && CONVERTIBLE_STATUSES.includes(doc.status) && can(user.permissions, "make.work-order", "create") && !chain.some((c) => c.type === "WO" && c.status !== "CANCELLED"),
     },
     extras,
+  };
+}
+
+type MoneyDoc = { id: string; docType: string; kind: string; status: string; companyId: string; locationId: string | null; dueDate: Date | null; paidAmount: { toString(): string }; grandTotal: { toString(): string }; packages: unknown; transportMode: string | null; transporterName: string | null; transporterGstin: string | null; vehicleNo: string | null; lrNo: string | null; lrDate: Date | null; distanceKm: number | null; einvoiceStatus: string | null; irn: string | null; ackNo: string | null; ackDate: Date | null; einvoiceError: string | null; irnCancelledAt: Date | null; ewbNo: string | null; ewbDate: Date | null; ewbValidUntil: Date | null; ewbStatus: string | null; dispatchedAt: Date | null; commissionedOn: Date | null; commissionedBy: string | null; commissioningNotes: string | null; creditNoteReason: string | null };
+
+/** Dispatch, e-invoice and collection details of a tax invoice / credit note. */
+async function loadInvoiceMoney(user: CurrentUser, d: MoneyDoc) {
+  const [locations, allocs, cnLinks, parent] = await Promise.all([
+    prisma.location.findMany({ where: { companyId: user.companyId, isActive: true, kind: { in: ["STORE", "FG"] } }, orderBy: { code: "asc" }, select: { id: true, code: true, name: true } }),
+    prisma.receiptAllocation.findMany({ where: { invoiceId: d.id }, include: { receipt: { select: { id: true, docNo: true, date: true, status: true, mode: true } } } }),
+    d.docType === "TI" ? prisma.documentLink.findMany({ where: { parentId: d.id, childType: "CN" } }) : Promise.resolve([]),
+    d.docType === "CN" ? prisma.documentLink.findFirst({ where: { childId: d.id, parentType: "TI" } }) : Promise.resolve(null),
+  ]);
+  const cns = cnLinks.length ? await prisma.salesDoc.findMany({ where: { id: { in: cnLinks.map((l) => l.childId) } }, select: { id: true, docNo: true, docDate: true, grandTotal: true, status: true, creditNoteReason: true } }) : [];
+  const posted = ["APPROVED", "SENT"].includes(d.status);
+  const balance = (Number(d.grandTotal.toString()) - Number(d.paidAmount.toString())).toFixed(2);
+  const pk = Array.isArray(d.packages) ? (d.packages as { no: number; description?: string; contents?: string; dimensions?: string | null; grossKg?: string | null; netKg?: string | null }[]) : [];
+  return {
+    locationId: d.locationId, locationName: locations.find((l) => l.id === d.locationId)?.name ?? null, locations,
+    dueDate: iso(d.dueDate), paidAmount: d.paidAmount.toString(), balance, overdueDays: d.dueDate && posted && Number(balance) > 0 ? Math.max(0, Math.floor((Date.now() - d.dueDate.getTime()) / 86400000)) : 0,
+    packages: pk.map((p, i) => ({ no: p.no ?? i + 1, description: p.description ?? p.contents ?? "", dimensions: p.dimensions ?? "", grossKg: p.grossKg ?? "", netKg: p.netKg ?? "" })),
+    transport: { transportMode: d.transportMode ?? "", transporterName: d.transporterName ?? "", transporterGstin: d.transporterGstin ?? "", vehicleNo: d.vehicleNo ?? "", lrNo: d.lrNo ?? "", lrDate: iso(d.lrDate), distanceKm: d.distanceKm },
+    einvoice: { status: d.einvoiceStatus, irn: d.irn, ackNo: d.ackNo, ackDate: d.ackDate?.toISOString() ?? null, error: d.einvoiceError, cancelledAt: d.irnCancelledAt?.toISOString() ?? null, cancellable: !!d.irn && d.einvoiceStatus === "GENERATED" && canCancelIrn(d.ackDate), windowHours: IRN_CANCEL_HOURS },
+    ewb: { no: d.ewbNo, date: d.ewbDate?.toISOString() ?? null, validUntil: d.ewbValidUntil?.toISOString() ?? null, status: d.ewbStatus, cancellable: d.ewbStatus === "GENERATED" && !!d.ewbDate && Date.now() - d.ewbDate.getTime() <= 24 * 3600_000 },
+    dispatchedAt: d.dispatchedAt?.toISOString() ?? null,
+    commissioning: d.commissionedOn ? { on: iso(d.commissionedOn), by: d.commissionedBy ?? "", notes: d.commissioningNotes ?? "" } : null,
+    creditNoteReason: d.creditNoteReason, parentInvoice: parent ? { id: parent.parentId, no: parent.parentNo } : null,
+    receipts: allocs.map((a) => ({ id: a.receipt.id, docNo: a.receipt.docNo, date: iso(a.receipt.date), status: a.receipt.status, mode: a.receipt.mode, amount: a.amount.toString() })),
+    creditNotes: cns.map((c) => ({ id: c.id, docNo: c.docNo, date: iso(c.docDate), amount: c.grandTotal.toString(), status: c.status, reason: c.creditNoteReason ?? "" })),
+    perms: {
+      dispatch: canAccessDoc(user.permissions, d.docType, d.kind, "edit"),
+      creditNote: d.docType === "TI" && posted && can(user.permissions, "money.invoice", "approve"),
+      receipt: posted && d.docType === "TI" && can(user.permissions, "money.receipt", "create"),
+    },
   };
 }
 

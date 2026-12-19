@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
+import QRCode from "qrcode";
 import { createElement } from "react";
 import { prisma } from "@/server/db";
 import { getCurrentUser } from "@/server/session";
@@ -15,7 +16,7 @@ import { SalesDocPdf, type PdfData } from "@/server/pdf/sales-doc-pdf";
 
 export const runtime = "nodejs";
 
-const TITLE: Record<string, string> = { QTN: "Quotation", CPO: "Order acknowledgement", PI: "Proforma invoice", SO: "Sales order", TI: "Tax invoice" };
+const TITLE: Record<string, string> = { QTN: "Quotation", CPO: "Order acknowledgement", PI: "Proforma invoice", SO: "Sales order", TI: "Tax invoice", CN: "Credit note" };
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
@@ -34,6 +35,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (d.customerPoNo) meta.push(["Your PO", `${d.customerPoNo}${d.customerPoDate ? ` / ${formatDate(d.customerPoDate)}` : ""}`]);
   if (d.periodFrom && d.periodTo) meta.push(["Billing period", `${formatDate(d.periodFrom)} – ${formatDate(d.periodTo)}`]);
   if (d.deliveryDate) meta.push(["Delivery by", formatDate(d.deliveryDate)]);
+  if (d.docType === "TI" && d.dueDate) meta.push(["Due date", formatDate(d.dueDate)]);
+  if (d.docType === "TI" && d.vehicleNo) meta.push(["Vehicle / LR", [d.vehicleNo, d.lrNo].filter(Boolean).join(" / ")]);
+  if (d.docType === "CN") {
+    const parent = await prisma.documentLink.findFirst({ where: { childId: d.id, parentType: "TI" } });
+    if (parent) meta.push(["Against invoice", parent.parentNo ?? ""]);
+    if (d.creditNoteReason) meta.push(["Reason", d.creditNoteReason]);
+  }
+  const einvoice = d.irn && d.signedQr && d.ackNo && d.ackDate
+    ? { irn: d.irn, ackNo: d.ackNo, ackDate: d.ackDate.toISOString(), qrDataUrl: await QRCode.toDataURL(d.signedQr, { margin: 0, width: 240 }), ewbNo: d.ewbStatus === "GENERATED" ? d.ewbNo : null, cancelled: d.einvoiceStatus === "CANCELLED" }
+    : null;
   const data: PdfData = {
     title: TITLE[d.docType] ?? DOC_LABEL[d.docType] ?? d.docType, docNo, docDate: d.docDate.toISOString(), status: statusLabel(d.docType, d.status), draft: ["DRAFT", "PENDING_APPROVAL", "CANCELLED"].includes(d.status),
     company: { legalName: company.legalName, gstin: company.gstin, pan: company.pan, cin: company.cin, address: [company.addressLine1, company.addressLine2, company.city, `${company.state} ${company.pincode}`].filter(Boolean).join(", "), phone: company.phone, email: company.email, website: company.website, stateCode: company.stateCode },
@@ -45,6 +56,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     byRate,
     terms: ([["Payment", d.paymentTerms], ["Delivery", d.deliveryTerms], ["Warranty", d.warrantyTerms], ["Other", d.otherTerms]] as [string, string | null][]).filter((t): t is [string, string] => !!t[1]),
     notes: d.notes ?? "",
+    einvoice,
     milestones: d.docType === "SO" ? d.milestones.map((m) => ({ label: m.label, percent: m.percent.toString(), amount: m.amount.toString() })) : [],
   };
   const buf = await renderToBuffer(createElement(SalesDocPdf, { d: data }) as Parameters<typeof renderToBuffer>[0]);

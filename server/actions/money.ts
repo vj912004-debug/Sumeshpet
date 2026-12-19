@@ -6,6 +6,7 @@ import { createReceipt, cancelReceipt, createVendorPayment, cancelVendorPayment,
 import { importStatement, confirmMatch, unmatch, ignoreLine, rematch, receiptFromLine } from "../services/bank";
 import { updateDispatch, generateIrn, generateEwb, cancelEwb, recordCommissioning, createCreditNote, type DispatchInput, type CreditNoteInput } from "../services/dispatch";
 import { BusinessError } from "../services/types";
+import { readRawRows } from "../import-file";
 import { docModule } from "@/lib/config";
 import { run, serviceCtx, type ActionResult } from "./_util";
 
@@ -77,6 +78,23 @@ export async function importStatementAction(input: { accountId: string; fileName
     if (input.rows.length > 5000) throw new BusinessError("The statement has more than 5,000 rows. Split it by month.");
     const ctx = await serviceCtx(user);
     const r = await tx((t) => importStatement(ctx, input, t));
+    refresh();
+    return r;
+  });
+}
+/** Upload of an .xlsx / .csv bank statement (file read on the server). */
+export async function importStatementFileAction(form: FormData): Promise<ActionResult<{ id: string; lines: number; suggested: number; duplicates: number }>> {
+  return run(async () => {
+    const user = await requirePermission("money.bank", "create");
+    const file = form.get("file");
+    const accountId = String(form.get("accountId") ?? "");
+    if (!(file instanceof File) || !file.size) throw new BusinessError("Choose a statement file.");
+    if (!/\.(xlsx|csv)$/i.test(file.name)) throw new BusinessError("Upload the statement as .xlsx or .csv.");
+    if (file.size > 5 * 1024 * 1024) throw new BusinessError("The file is larger than 5 MB.");
+    const rows = await readRawRows(file.name, Buffer.from(await file.arrayBuffer()));
+    if (rows.length > 5050) throw new BusinessError("The statement has more than 5,000 rows. Split it by month.");
+    const ctx = await serviceCtx(user);
+    const r = await tx((t) => importStatement(ctx, { accountId, fileName: file.name, rows }, t));
     refresh();
     return r;
   });

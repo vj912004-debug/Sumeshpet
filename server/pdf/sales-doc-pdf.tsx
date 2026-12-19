@@ -1,5 +1,5 @@
 import path from "node:path";
-import { Document, Font, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { Document, Font, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { formatDate, formatIndianNumber } from "@/lib/format";
 import { amountInWords } from "@/lib/amount-words";
 import { GST_STATES } from "@/lib/gstin";
@@ -47,6 +47,8 @@ export type PdfData = {
   terms: [string, string][];
   notes: string;
   milestones: { label: string; percent: string; amount: string }[];
+  /** e-invoice details (tax invoice / credit note with an IRN) */
+  einvoice?: { irn: string; ackNo: string; ackDate: string; qrDataUrl: string; ewbNo?: string | null; cancelled?: boolean } | null;
 };
 
 const n = (v: string, d = 2) => formatIndianNumber(v, d);
@@ -100,6 +102,17 @@ export function SalesDocPdf({ d }: { d: PdfData }) {
             {d.reverseCharge && <Text style={{ marginTop: 2, color: AMBER }}>Tax payable on reverse charge</Text>}
           </View>
         </View>
+        {d.einvoice ? (
+          <View style={[s.box, s.row, { gap: 10, alignItems: "center", marginBottom: 8 }]}>
+            <Image src={d.einvoice.qrDataUrl} style={{ width: 74, height: 74 }} />
+            <View style={{ flex: 1 }}>
+              <Text style={s.label}>e-Invoice{d.einvoice.cancelled ? " (IRN cancelled)" : ""}</Text>
+              <Text>IRN <Text style={{ fontFamily: "Mono", fontSize: 7 }}>{d.einvoice.irn}</Text></Text>
+              <Text>Ack no. <Text style={{ fontFamily: "Mono" }}>{d.einvoice.ackNo}</Text>   Ack date {formatDate(d.einvoice.ackDate)}</Text>
+              {d.einvoice.ewbNo ? <Text>E-way bill <Text style={{ fontFamily: "Mono" }}>{d.einvoice.ewbNo}</Text></Text> : null}
+            </View>
+          </View>
+        ) : null}
         {d.subject ? <Text style={{ marginBottom: 6 }}><Text style={{ fontWeight: 600 }}>Subject: </Text>{safeText(d.subject)}</Text> : null}
 
         {/* Lines */}

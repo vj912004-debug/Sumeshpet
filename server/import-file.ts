@@ -43,3 +43,26 @@ export async function readSheet(fileName: string, buf: Buffer): Promise<{ header
   }
   return { headers, rows };
 }
+
+/** Read the first sheet as raw rows of cell text (bank statements have free-form headers). */
+export async function readRawRows(fileName: string, buf: Buffer, max = MAX_IMPORT_ROWS + 50): Promise<string[][]> {
+  const wb = new ExcelJS.Workbook();
+  let ws: ExcelJS.Worksheet | undefined;
+  if (/\.csv$/i.test(fileName)) ws = await wb.csv.read(Readable.from(buf));
+  else {
+    await wb.xlsx.load(buf as unknown as ArrayBuffer);
+    ws = wb.worksheets.find((w) => w.rowCount > 0);
+  }
+  if (!ws) return [];
+  const out: string[][] = [];
+  for (let r = 1; r <= ws.rowCount && out.length < max; r++) {
+    const row = ws.getRow(r);
+    const cells: string[] = [];
+    for (let c = 1; c <= Math.max(row.cellCount, 1); c++) {
+      const cell = row.getCell(c);
+      cells.push(cell.value instanceof Date ? cell.value.toISOString().slice(0, 10) : (cell.text ?? "").trim());
+    }
+    out.push(cells);
+  }
+  return out;
+}

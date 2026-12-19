@@ -43,7 +43,7 @@ const TI_FILTERS: typeof FILTERS = [
 
 export function DocListView({ type, rows, preview, canCreate }: { type: SalesDocType; rows: DocListRow[]; preview: Awaited<ReturnType<typeof loadDocView>>; canCreate: boolean }) {
   const { selectedId, select } = useSplitSelection();
-  const filters = type === "TI" ? TI_FILTERS : FILTERS;
+  const filters = type === "TI" || type === "CN" ? TI_FILTERS : FILTERS;
   const [filter, setFilter] = React.useState(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("status") === "DRAFT" ? "draft" : "open"));
   const f = filters.find((x) => x.key === filter) ?? filters[0]!;
   const data = React.useMemo(() => rows.filter((r) => f.match(r.status)), [rows, f]);
@@ -59,6 +59,10 @@ export function DocListView({ type, rows, preview, canCreate }: { type: SalesDoc
       : [{ accessorKey: "customerPoNo", header: "Customer PO", size: 140, cell: ({ getValue }) => <span className="font-mono text-xs">{String(getValue() || "—")}</span> } as ColumnDef<DocListRow, unknown>]),
     { accessorKey: "kind", header: "Type", size: 110, cell: ({ getValue }) => <span className="text-muted">{KIND_LABEL[String(getValue())]}</span> },
     { accessorKey: "grandTotal", header: "Value", size: 140, meta: { align: "right" }, cell: ({ getValue }) => <Amount value={String(getValue())} /> },
+    ...(type === "TI" ? [
+      { accessorKey: "balance", header: "Balance", size: 130, meta: { align: "right" }, cell: ({ row }) => ["APPROVED", "SENT"].includes(row.original.status) ? <span className={cn(row.original.overdue && "text-danger")}><Amount value={row.original.balance} /></span> : null } as ColumnDef<DocListRow, unknown>,
+      { accessorKey: "einvoiceStatus", header: "IRN", size: 110, cell: ({ getValue }) => { const v = getValue() as string | null; return v && v !== "NOT_REQUIRED" ? <StatusPill status={v === "GENERATED" ? "Generated" : v === "FAILED" ? "Failed" : v === "CANCELLED" ? "Cancelled" : "Pending"} /> : null; } } as ColumnDef<DocListRow, unknown>,
+    ] : []),
     { accessorKey: "status", header: "Status", size: 150, cell: ({ getValue }) => <StatusPill status={statusLabel(type, String(getValue()))} /> },
     { accessorKey: "salesperson", header: "Owner", size: 120, cell: ({ getValue }) => <span className="text-muted">{String(getValue())}</span> },
   ], [type]);

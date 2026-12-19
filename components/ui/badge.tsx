@@ -97,6 +97,7 @@ const STATUS_TONE: Record<string, VariantProps<typeof pillVariants>["tone"]> = {
   "not required": "neutral",
   suggested: "attention",
   unmatched: "neutral",
+  invoiced: "info",
   ignored: "neutral",
 };
 
