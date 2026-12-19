@@ -14,7 +14,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
             classNames: {
               toast: "!bg-surface !border-border !text-foreground !rounded-lg !text-sm",
               description: "!text-muted",
-              actionButton: "!bg-accent !text-accent-foreground",
+              actionButton: "!bg-ink !text-ink-foreground",
             },
           }}
         />

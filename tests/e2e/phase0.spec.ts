@@ -87,4 +87,17 @@ test("dark mode and compact density toggle", async ({ page }) => {
   await page.getByRole("button", { name: "User menu" }).click();
   await page.getByRole("menuitem", { name: "Compact" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
+  // visible top-bar switch
+  await page.getByRole("radio", { name: "Light mode" }).click();
+  await expect(page.locator("html")).toHaveClass(/light/);
+  await page.getByRole("radio", { name: "Dark mode" }).click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+});
+
+test("login page offers a light/dark switch", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("radio", { name: "Dark mode" }).click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.getByRole("radio", { name: "Light mode" }).click();
+  await expect(page.locator("html")).toHaveClass(/light/);
 });

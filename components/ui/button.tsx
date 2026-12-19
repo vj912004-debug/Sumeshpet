@@ -16,7 +16,7 @@ export const buttonVariants = cva(
         ghost: "text-foreground hover:bg-surface-2",
         subtle: "bg-surface-2 text-foreground hover:bg-surface-3",
         danger: "bg-danger text-white hover:opacity-90",
-        link: "text-accent-text underline-offset-4 hover:underline px-0",
+        link: "text-info underline-offset-4 hover:underline px-0",
       },
       size: {
         default: "h-ctl px-3",

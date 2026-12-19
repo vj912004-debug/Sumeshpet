@@ -165,7 +165,7 @@ export function DataTable<T>({ data, columns, getRowId, selectedId, onSelect, se
                   onClick={() => onSelect?.(row.original)}
                   className={cn(
                     "absolute left-0 grid w-full cursor-pointer items-center border-b border-border text-sm transition-colors",
-                    selected ? "bg-accent-soft shadow-[inset_2px_0_0_var(--accent)]" : "hover:bg-surface-2",
+                    selected ? "bg-selected shadow-[inset_2px_0_0_var(--info)]" : "hover:bg-surface-2",
                   )}
                   style={{ transform: `translateY(${vi.start}px)`, gridTemplateColumns: gridTemplate, minHeight: "var(--density-row)" }}
                 >

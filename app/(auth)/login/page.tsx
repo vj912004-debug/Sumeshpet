@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { getCurrentUser } from "@/server/session";
 import { Logo } from "@/components/shell/rail";
 import { LoginForm } from "./login-form";
+import { ThemeToggle } from "@/components/theme/theme-toggle";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -36,7 +37,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           {[45, 38, 31, 24, 17].map((r) => <circle key={r} cx="50" cy="50" r={r} fill="none" stroke="#E8A317" strokeWidth="0.6" />)}
         </svg>
       </section>
-      <section className="flex items-center justify-center p-6">
+      <section className="relative flex items-center justify-center p-6">
+        <ThemeToggle className="absolute right-6 top-6" />
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
             <Logo />

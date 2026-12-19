@@ -27,7 +27,7 @@ export function NumberSeriesView({ rows, fyCode, canEdit }: { rows: Row[]; fyCod
     { accessorKey: "docType", header: "Type", size: 90, cell: ({ getValue }) => <DocNo>{String(getValue())}</DocNo> },
     { accessorKey: "pattern", header: "Pattern", cell: ({ getValue }) => <DocNo className="text-muted">{String(getValue())}</DocNo> },
     { accessorKey: "lastValue", header: "Issued", size: 90, meta: { align: "right" }, cell: ({ getValue }) => <DocNo>{String(getValue())}</DocNo> },
-    { accessorKey: "next", header: "Next number", size: 190, cell: ({ getValue }) => <DocNo className="font-semibold text-accent-text">{String(getValue())}</DocNo> },
+    { accessorKey: "next", header: "Next number", size: 190, cell: ({ getValue }) => <DocNo className="font-semibold text-foreground">{String(getValue())}</DocNo> },
     ...(canEdit ? [{ id: "edit", header: "", size: 60, enableHiding: false, cell: ({ row }: { row: { original: Row } }) => <Button variant="ghost" size="icon-sm" aria-label={`Edit ${row.original.label} series`} onClick={(e) => { e.stopPropagation(); setEditing(row.original); }}><Pencil /></Button> } as ColumnDef<Row, unknown>] : []),
   ], [canEdit]);
 
@@ -73,7 +73,7 @@ function EditDialog({ row, onClose }: { row: Row; onClose: () => void }) {
           <Field label="Digits" htmlFor="ns-pad" error={e.padding?.message}><Input id="ns-pad" type="number" min={1} max={8} className="font-mono" {...register("padding")} /></Field>
           <Field label="Pattern" htmlFor="ns-pattern" error={e.pattern?.message} className="col-span-2"><Input id="ns-pattern" className="font-mono" {...register("pattern")} /></Field>
           <Field label="Last issued" htmlFor="ns-last" error={e.lastValue?.message} hint="Can only move forward." className="col-span-2"><Input id="ns-last" type="number" min={row.lastValue} className="font-mono" {...register("lastValue")} /></Field>
-          <div className="col-span-2 rounded-md bg-surface-2 px-3 py-2 text-sm">Next number: <DocNo className="font-semibold text-accent-text">{preview}</DocNo></div>
+          <div className="col-span-2 rounded-md bg-surface-2 px-3 py-2 text-sm">Next number: <DocNo className="font-semibold text-foreground">{preview}</DocNo></div>
           <div className="col-span-2 flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
             <Button type="submit" variant="primary" disabled={formState.isSubmitting}>{formState.isSubmitting && <Loader2 className="animate-spin" />} Save</Button>

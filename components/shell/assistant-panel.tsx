@@ -21,7 +21,7 @@ export function AssistantPanel() {
         <div className="flex flex-col gap-4 p-4">
           <div className="rounded-lg border border-border bg-surface-2 p-4">
             <div className="mb-2 flex items-center gap-2">
-              <Bot className="size-4 text-accent-text" />
+              <Bot className="size-4 text-info" />
               <span className="text-sm font-semibold">Coming in Phase 5</span>
               <Badge tone="attention">Preview</Badge>
             </div>
@@ -34,7 +34,7 @@ export function AssistantPanel() {
             <ul className="space-y-1.5">
               {EXAMPLES.map((e) => (
                 <li key={e} className="flex items-start gap-2 rounded-md border border-border px-3 py-2 text-sm">
-                  <Sparkles className="mt-0.5 size-3.5 shrink-0 text-accent-text" /> {e}
+                  <Sparkles className="mt-0.5 size-3.5 shrink-0 text-info" /> {e}
                 </li>
               ))}
             </ul>

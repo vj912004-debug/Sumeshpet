@@ -16,6 +16,7 @@ import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { markNotificationsRead, savePreferences, setWorkingContext } from "@/server/actions/preferences";
 import { NEW_MENU } from "./new-menu";
+import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { useUi } from "./ui-store";
 import { usePermissions } from "./permissions-context";
 
@@ -86,7 +87,7 @@ export function TopBar({ user, branches, fys, branchId, fyId, notifications, due
             {branches.map((b) => (
               <DropdownMenuItem key={b.id} onSelect={() => switchCtx({ branchId: b.id })}>
                 <span className="w-10 font-mono text-xs">{b.code}</span> {b.name}
-                {b.id === branchId && <Check className="ml-auto !text-accent-text" />}
+                {b.id === branchId && <Check className="ml-auto !text-info" />}
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
@@ -96,7 +97,7 @@ export function TopBar({ user, branches, fys, branchId, fyId, notifications, due
                 <span className="font-mono text-xs">FY {f.code}</span>
                 {f.isCurrent && <span className="text-xs text-subtle">current</span>}
                 {f.isClosed && <span className="text-xs text-subtle">closed</span>}
-                {f.id === fyId && <Check className="ml-auto !text-accent-text" />}
+                {f.id === fyId && <Check className="ml-auto !text-info" />}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -153,6 +154,8 @@ export function TopBar({ user, branches, fys, branchId, fyId, notifications, due
           </PopoverContent>
         </Popover>
 
+        <ThemeToggle persist={(t) => void savePreferences({ theme: t })} className="mx-1" />
+
         <Tooltip content="Assistant" side="bottom">
           <Button variant="ghost" size="icon" onClick={() => setAssistantOpen(true)} aria-label="Open assistant">
             <Sparkles />
@@ -176,7 +179,7 @@ export function TopBar({ user, branches, fys, branchId, fyId, notifications, due
             {([["light", Sun], ["dark", Moon], ["system", Monitor]] as const).map(([t, Icon]) => (
               <DropdownMenuItem key={t} onSelect={() => changeTheme(t)}>
                 <Icon /> <span className="capitalize">{t}</span>
-                {theme === t && <Check className="ml-auto !text-accent-text" />}
+                {theme === t && <Check className="ml-auto !text-info" />}
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />

@@ -29,7 +29,7 @@ export function DocChainStrip({ nodes, onConvert, className }: { nodes: ChainNod
               className={cn(
                 "inline-flex h-7 items-center gap-1.5 rounded-md border px-2 font-mono text-xs transition-colors",
                 n.current
-                  ? "border-accent bg-accent-soft text-accent-text font-semibold"
+                  ? "border-foreground/70 bg-selected text-foreground font-semibold"
                   : "border-border bg-surface text-foreground hover:border-border-strong hover:bg-surface-2",
               )}
             >
@@ -39,7 +39,7 @@ export function DocChainStrip({ nodes, onConvert, className }: { nodes: ChainNod
             <button
               type="button"
               onClick={() => onConvert?.(n.type)}
-              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-dashed border-border-strong px-2 text-xs text-muted transition-colors hover:border-accent hover:text-accent-text"
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-dashed border-border-strong px-2 text-xs text-muted transition-colors hover:border-info hover:text-info"
             >
               <Plus className="size-3" aria-hidden />
               {n.convertLabel ?? `Convert to ${n.type}`}

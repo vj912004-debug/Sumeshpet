@@ -34,7 +34,7 @@ export function UsersView({ meId, canCreate, canEdit, users, roles, branches, lo
   const selected = users.find((u) => u.id === selectedId) ?? null;
 
   const columns = React.useMemo<ColumnDef<UserRow, unknown>[]>(() => [
-    { accessorKey: "name", header: "Name", cell: ({ row }) => <span className="flex items-center gap-2"><Avatar name={row.original.name} className="size-6 text-[10px]" />{row.original.name}</span> },
+    { accessorKey: "name", header: "Name", cell: ({ row }) => <span className="flex min-w-0 items-center gap-2"><Avatar name={row.original.name} className="size-6 text-[10px]" /><span className="truncate">{row.original.name}</span></span> },
     { accessorKey: "email", header: "Email", cell: ({ getValue }) => <span className="text-muted">{String(getValue())}</span> },
     { accessorKey: "roleName", header: "Role" },
     { accessorKey: "branchCode", header: "Branch", size: 90, cell: ({ getValue }) => <span className="font-mono text-xs">{String(getValue())}</span> },

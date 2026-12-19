@@ -43,7 +43,7 @@ function Section({ id, title, description, children }: { id: string; title: stri
 
 const SWATCHES = [
   ["background", "Base"], ["surface", "Surface"], ["surface-2", "Surface 2"], ["border-strong", "Steel line"], ["ink", "Ink"],
-  ["accent", "Oil-gold"], ["success", "Teal · healthy"], ["danger", "Coral · overdue"], ["info", "Steel blue · info"],
+  ["selected", "Selected"], ["accent", "Oil-gold"], ["success", "Teal · healthy"], ["danger", "Coral · overdue"], ["info", "Steel blue · info"],
 ] as const;
 
 type Machine = { id: string; serial: string; model: string; lph: number; status: string; site: string; since: string; rate: number };
@@ -118,7 +118,7 @@ export function DesignGallery() {
         />
 
         <Section id="foundations" title="Foundations" description="Ink navy base, steel surfaces, oil-gold used sparingly for the primary action and for anything that needs attention. Inter for UI; JetBrains Mono for numbers that must align.">
-          <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-9">
+          <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-10">
             {SWATCHES.map(([v, label]) => (
               <div key={v}>
                 <div className="h-14 rounded-lg border border-border" style={{ background: `var(--${v})` }} />

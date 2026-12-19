@@ -63,7 +63,7 @@ export function RolesView({ roles, canEdit }: { roles: RoleRow[]; canEdit: boole
               key={r.id}
               type="button"
               onClick={() => setActiveId(r.id)}
-              className={cn("flex cursor-pointer items-center justify-between rounded-md px-3 py-2 text-left text-sm hover:bg-surface-2", r.id === activeId && "bg-accent-soft font-medium text-accent-text")}
+              className={cn("flex cursor-pointer items-center justify-between rounded-md px-3 py-2 text-left text-sm hover:bg-surface-2", r.id === activeId && "bg-selected font-medium text-foreground")}
             >
               {r.name}
               <span className="font-mono text-xs text-subtle">{r.users}</span>
@@ -73,7 +73,7 @@ export function RolesView({ roles, canEdit }: { roles: RoleRow[]; canEdit: boole
 
         <div className="min-w-0 space-y-4">
           <div className="flex items-start gap-3 rounded-lg border border-border bg-surface p-4">
-            <ShieldCheck className="mt-0.5 size-5 text-accent-text" />
+            <ShieldCheck className="mt-0.5 size-5 text-muted" />
             <div>
               <p className="font-semibold">{role.name}</p>
               <p className="text-sm text-muted">{role.description}</p>

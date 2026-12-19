@@ -113,7 +113,7 @@ export function TabsList({ className, ...props }: React.ComponentProps<typeof TB
 export function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TB.Trigger>) {
   return (
     <TB.Trigger
-      className={cn("-mb-px cursor-pointer border-b-2 border-transparent px-3 py-2 text-sm text-muted transition-colors hover:text-foreground data-[state=active]:border-accent data-[state=active]:text-foreground", className)}
+      className={cn("-mb-px cursor-pointer border-b-2 border-transparent px-3 py-2 text-sm text-muted transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:text-foreground", className)}
       {...props}
     />
   );
@@ -124,7 +124,7 @@ export const TabsContent = TB.Content;
 export function Switch({ className, ...props }: React.ComponentProps<typeof SW.Root>) {
   return (
     <SW.Root
-      className={cn("relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full bg-surface-3 transition-colors data-[state=checked]:bg-accent", className)}
+      className={cn("relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full bg-surface-3 transition-colors data-[state=checked]:bg-info", className)}
       {...props}
     >
       <SW.Thumb className="block size-4 translate-x-0.5 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-[18px]" />
@@ -134,11 +134,11 @@ export function Switch({ className, ...props }: React.ComponentProps<typeof SW.R
 export function Checkbox({ className, ...props }: React.ComponentProps<typeof CB.Root>) {
   return (
     <CB.Root
-      className={cn("flex size-4 shrink-0 cursor-pointer items-center justify-center rounded border border-border-strong bg-surface data-[state=checked]:border-accent data-[state=checked]:bg-accent", className)}
+      className={cn("flex size-4 shrink-0 cursor-pointer items-center justify-center rounded border border-border-strong bg-surface data-[state=checked]:border-info data-[state=checked]:bg-info", className)}
       {...props}
     >
       <CB.Indicator>
-        <Check className="size-3 text-accent-foreground" strokeWidth={3} />
+        <Check className="size-3 text-white" strokeWidth={3} />
       </CB.Indicator>
     </CB.Root>
   );

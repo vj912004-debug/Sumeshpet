@@ -12,7 +12,7 @@ export function NextBestActionBar({ actions, hint, className }: { actions: NextA
   return (
     <div className={cn("flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2", className)}>
       <span className="flex items-center gap-1.5 text-xs font-medium text-muted">
-        <Sparkles className="size-3.5 text-accent-text" aria-hidden />
+        <Sparkles className="size-3.5 text-info" aria-hidden />
         {hint ?? "Next step"}
       </span>
       <div className="ml-auto flex flex-wrap gap-2">

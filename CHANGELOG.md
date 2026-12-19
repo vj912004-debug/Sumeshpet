@@ -1,5 +1,11 @@
 # Changelog
 
+## Phase 0.1: Design tuning (2026-12-19)
+- Higher contrast: lighter dark-mode surfaces, stronger borders in both modes, brighter secondary text in dark.
+- Amber restricted to primary actions and "needs attention". Active nav, selected rows, tabs, the current chain chip, toggles and focus rings now use a neutral "selected" tone or steel blue.
+- Visible Light/Dark switch in the top bar (saved per user) and on the login page.
+- Fixed: logo tile stays navy in dark mode; avatars no longer squash in narrow table cells.
+
 ## Phase 0: Foundation (2026-12-19)
 
 ### Added

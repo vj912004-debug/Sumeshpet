@@ -46,7 +46,7 @@ export function Rail({ companyName }: { companyName: string }) {
                   aria-label={g.label}
                   className={cn(
                     "mb-1 flex size-10 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-foreground",
-                    groupActive && "bg-accent-soft text-accent-text",
+                    groupActive && "bg-selected text-foreground",
                   )}
                 >
                   <Icon className="size-[18px]" />
@@ -62,7 +62,7 @@ export function Rail({ companyName }: { companyName: string }) {
                 href={item.href}
                 className={cn(
                   "mb-2 flex h-8 items-center gap-2.5 rounded-md px-2 text-sm font-medium text-foreground hover:bg-surface-2",
-                  isActive(item.href) && "bg-accent-soft text-accent-text",
+                  isActive(item.href) && "bg-selected text-foreground",
                 )}
               >
                 <Icon className="size-4" /> {item.label}
@@ -81,7 +81,7 @@ export function Rail({ companyName }: { companyName: string }) {
                   aria-current={isActive(i.href) ? "page" : undefined}
                   className={cn(
                     "flex h-7 items-center rounded-md pl-7 pr-2 text-[13px] text-muted transition-colors hover:bg-surface-2 hover:text-foreground",
-                    isActive(i.href) && "bg-accent-soft font-medium text-accent-text",
+                    isActive(i.href) && "bg-selected font-medium text-foreground shadow-[inset_2px_0_0_var(--info)]",
                   )}
                 >
                   <span className="truncate">{i.label}</span>

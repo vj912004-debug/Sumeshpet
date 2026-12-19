@@ -33,7 +33,7 @@ export function DocNo({ className, ...props }: React.HTMLAttributes<HTMLSpanElem
 export function Avatar({ name, className }: { name: string; className?: string }) {
   const initials = name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   return (
-    <span className={cn("inline-flex size-7 items-center justify-center rounded-full bg-ink text-[11px] font-semibold text-ink-foreground", className)} aria-hidden>
+    <span className={cn("inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-ink text-[11px] font-semibold text-ink-foreground", className)} aria-hidden>
       {initials}
     </span>
   );

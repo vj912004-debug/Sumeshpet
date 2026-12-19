@@ -98,7 +98,7 @@ export function LineGrid({ value, onChange, interState = false }: { value: GridL
           </thead>
           <tbody>
             {value.map((l, row) => (
-              <tr key={l.id} className="border-t border-border focus-within:bg-accent-soft/40">
+              <tr key={l.id} className="border-t border-border focus-within:bg-selected/50">
                 <td className="px-2 font-mono text-xs text-subtle">{row + 1}</td>
                 {COLS.map((c, col) => (
                   <td key={c} className="p-0">
@@ -114,7 +114,7 @@ export function LineGrid({ value, onChange, interState = false }: { value: GridL
                       inputMode={NUMERIC.includes(c) ? "decimal" : undefined}
                       aria-label={`Line ${row + 1} ${c}`}
                       className={cn(
-                        "h-row w-full bg-transparent px-2 outline-none focus:bg-surface focus:shadow-[inset_0_0_0_2px_var(--accent)]",
+                        "h-row w-full bg-transparent px-2 outline-none focus:bg-surface focus:shadow-[inset_0_0_0_2px_var(--ring)]",
                         (NUMERIC.includes(c) || c === "hsn") && "font-mono",
                         NUMERIC.includes(c) && "text-right",
                       )}
