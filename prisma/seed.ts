@@ -14,6 +14,7 @@ import { fyRange } from "../lib/fy";
 import { gstinCheckChar } from "../lib/gstin";
 import { seedSell } from "./seed-sell";
 import { seedRentServe } from "./seed-rent-serve";
+import { seedMakeBuyMoney } from "./seed-make-buy-money";
 
 const prisma = new PrismaClient();
 const PASSWORD = "Demo@1234";
@@ -40,6 +41,32 @@ const USERS: { key: string; name: string; email: string; branch: "VAD" | "MUM" }
 ];
 
 async function wipe() {
+  // Phase 3 tables (make, buy, money)
+  await prisma.bankStatementLine.deleteMany();
+  await prisma.bankStatement.deleteMany();
+  await prisma.paymentAllocation.deleteMany();
+  await prisma.vendorPayment.deleteMany();
+  await prisma.receiptAllocation.deleteMany();
+  await prisma.receipt.deleteMany();
+  await prisma.journalLine.deleteMany();
+  await prisma.journalEntry.deleteMany();
+  await prisma.ledgerAccount.updateMany({ data: { parentId: null } });
+  await prisma.ledgerAccount.deleteMany();
+  await prisma.testCertificate.deleteMany();
+  await prisma.qcInspection.deleteMany();
+  await prisma.productionJobCard.deleteMany();
+  await prisma.orderBomLine.deleteMany();
+  await prisma.workOrder.deleteMany();
+  await prisma.bomChange.deleteMany();
+  await prisma.bomTemplateLine.deleteMany();
+  await prisma.bomTemplate.deleteMany();
+  await prisma.rfqQuote.deleteMany();
+  await prisma.purchaseDocLine.deleteMany();
+  await prisma.purchaseDoc.deleteMany();
+  await prisma.stockDocLine.deleteMany();
+  await prisma.stockDoc.deleteMany();
+  await prisma.stockLedger.deleteMany();
+  await prisma.stockBalance.deleteMany();
   // Phase 2 tables (rent + serve)
   await prisma.oilReading.deleteMany();
   await prisma.siteReport.deleteMany();
@@ -244,6 +271,10 @@ async function main() {
 
   // Phase 2: fleet, rental contracts and invoices, service calls, AMCs, oil histories
   await seedRentServe(prisma, { company, fyId: fyCur.id, branchId: vad.id, users: { owner: byEmail("owner@demo.sumesh.local"), rental: byEmail("rental@demo.sumesh.local"), service: byEmail("service@demo.sumesh.local"), technician: byEmail("technician@demo.sumesh.local") } });
+
+  // Phase 3: stock, BOMs, work orders, purchase chain, dispatch with e-invoice, receipts, bank statement
+  const u = (k: string) => byEmail(`${k}@demo.sumesh.local`);
+  await seedMakeBuyMoney(prisma, { company, fyId: fyCur.id, fyStart: cur.start, branchId: vad.id, users: { owner: u("owner"), production: u("production"), stores: u("stores"), purchase: u("purchase"), qc: u("qc"), accounts: u("accounts"), sales: u("sales") } });
 
   console.log(`✔ Company ${company.legalName} (${company.gstin})`);
   console.log(`✔ FY ${fyPrev.code} (closed), FY ${fyCur.code} (current)`);

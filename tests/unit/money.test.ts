@@ -162,3 +162,11 @@ describe("credit rule 5: overdue invoices hold dispatch", () => {
     expect(evaluateRules([rule], { docType: "TI", maxDiscountPct: 0, grandTotal: 100, overdueDays: 30 })).toHaveLength(0);
   });
 });
+
+describe("bank statement headers with brackets", () => {
+  it("reads Withdrawal (Dr) / Deposit (Cr) columns", () => {
+    const r = parseStatement([["Txn Date", "Narration", "Withdrawal (Dr)", "Deposit (Cr)", "Balance (INR)"], ["05/12/2026", "NEFT CR X", "", "1,000.00", "5,000.00"]]);
+    expect(r.error).toBeUndefined();
+    expect(r.rows[0]).toMatchObject({ date: "2026-12-05", credit: "1000.00", debit: "0.00", balance: "5000.00" });
+  });
+});

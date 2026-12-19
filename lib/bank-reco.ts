@@ -44,7 +44,8 @@ export function parseStatementDate(s: string): string | null {
 
 /** Find the header row and map the columns; returns parsed rows and any skipped lines. */
 export function parseStatement(rows: unknown[][]): { rows: StatementRow[]; skipped: number; error?: string } {
-  const find = (cells: string[], keys: string[]) => cells.findIndex((c) => keys.includes(norm(c)));
+  // headers like "Withdrawal (Dr)" or "Amount (INR)": the bracketed part is ignored
+  const find = (cells: string[], keys: string[]) => cells.findIndex((c) => keys.includes(norm(c)) || keys.includes(norm(c.replace(/\(.*?\)/g, ""))));
   let h = -1;
   let col = { date: -1, description: -1, reference: -1, debit: -1, credit: -1, balance: -1, amount: -1, type: -1 };
   for (let i = 0; i < Math.min(rows.length, 30); i++) {

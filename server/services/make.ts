@@ -438,13 +438,13 @@ export async function runMrp(companyId: string, tx: Tx = prisma) {
     tx.purchaseDocLine.findMany({ where: { itemId: { in: ids }, doc: { companyId, docType: "PO", status: { in: ["APPROVED", "SENT", "PARTIALLY_CONVERTED"] } } } }),
     tx.purchaseDocLine.findMany({ where: { itemId: { in: ids }, doc: { companyId, docType: { in: ["IND", "RFQ"] }, status: { in: ["DRAFT", "PENDING_APPROVAL", "APPROVED", "SENT", "PARTIALLY_CONVERTED"] } } }, include: { doc: { select: { docType: true } } } }),
   ]);
-  // open PO = ordered − received (accepted); open indent = indented − ordered
+  // open PO = ordered − received (accepted); open indent / RFQ = asked − drawn on by an RFQ or PO
   const received = await tx.purchaseDocLine.findMany({ where: { sourceLineId: { in: [...poLines, ...indLines].map((l) => l.id) }, doc: { status: { notIn: ["CANCELLED"] } } }, include: { doc: { select: { docType: true, status: true } } } });
   const supply = new Map<string, Supply>();
   for (const id of ids) {
     const onHand = D(balances.find((b) => b.itemId === id)?._sum.qty);
     const onOrder = poLines.filter((l) => l.itemId === id).reduce((s, l) => s.add(Decimal.max(0, D(l.qty).sub(received.filter((r) => r.sourceLineId === l.id && r.doc.docType === "GRN" && r.doc.status === "APPROVED").reduce((a, r) => a.add((r.acceptedQty ?? r.qty).toString()), new Decimal(0))))), new Decimal(0));
-    const indented = indLines.filter((l) => l.itemId === id && l.doc.docType === "IND").reduce((s, l) => s.add(Decimal.max(0, D(l.qty).sub(received.filter((r) => r.sourceLineId === l.id && r.doc.docType === "PO").reduce((a, r) => a.add(r.qty.toString()), new Decimal(0))))), new Decimal(0));
+    const indented = indLines.filter((l) => l.itemId === id).reduce((s, l) => s.add(Decimal.max(0, D(l.qty).sub(received.filter((r) => r.sourceLineId === l.id && r.doc.status !== "CANCELLED").reduce((a, r) => a.add(r.qty.toString()), new Decimal(0))))), new Decimal(0));
     const it = items.find((x) => x.id === id);
     supply.set(id, { onHand, onOrder, indented, reorderLevel: it?.reorderLevel?.toString() ?? null });
   }

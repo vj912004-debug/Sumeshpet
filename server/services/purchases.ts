@@ -34,7 +34,6 @@ async function build(ctx: ServiceCtx, data: ReturnType<typeof purchaseDocSchema.
   if (needsVendor && !vendor) throw new BusinessError("Pick a vendor.", { fieldErrors: { vendorId: "Pick a vendor" } });
   if (vendor && !vendor.isActive) throw new BusinessError(`${vendor.name} is inactive.`);
   if (data.docType === "BILL" && !data.vendorInvoiceNo) throw new BusinessError("Enter the vendor's invoice number.", { fieldErrors: { vendorInvoiceNo: "Required" } });
-  if (data.docType === "RFQ" && data.rfqVendorIds.length < 1) throw new BusinessError("Pick the vendors to ask for quotes.", { fieldErrors: { rfqVendorIds: "Pick at least one vendor" } });
   const priced = needsVendor;
   const vendorState = vendor?.stateCode ?? company.stateCode;
   const totals = computeTotals(data.lines.map((l) => (priced ? l : { ...l, rate: "0" })), { supplierStateCode: vendorState, placeOfSupply: company.stateCode, reverseCharge: false });
@@ -70,10 +69,11 @@ async function build(ctx: ServiceCtx, data: ReturnType<typeof purchaseDocSchema.
 
 /** A line converted from a source may not exceed what is open on it (GRN counts accepted quantity only). */
 async function sourceBalances(tx: Tx, sourceLineIds: string[], excludeDocId?: string) {
-  const sources = await tx.purchaseDocLine.findMany({ where: { id: { in: sourceLineIds } } });
+  const sources = await tx.purchaseDocLine.findMany({ where: { id: { in: sourceLineIds } }, include: { doc: { select: { docType: true } } } });
   const children = await tx.purchaseDocLine.findMany({ where: { sourceLineId: { in: sourceLineIds }, docId: excludeDocId ? { not: excludeDocId } : undefined }, include: { doc: { select: { status: true, docType: true } } } });
   return lineBalances(
-    sources.map((s) => ({ id: s.id, qty: s.qty.toString() })),
+    // a GRN line offers only what QC accepted for billing
+    sources.map((s) => ({ id: s.id, qty: (s.doc.docType === "GRN" ? grnCountedQty({ qty: s.qty.toString(), acceptedQty: s.acceptedQty?.toString() }) : D(s.qty)).toString() })),
     children.map((c) => ({ sourceLineId: c.sourceLineId, qty: (c.doc.docType === "GRN" ? grnCountedQty({ qty: c.qty.toString(), acceptedQty: c.acceptedQty?.toString() }) : D(c.qty)).toString(), docStatus: c.doc.status })),
   );
 }
@@ -127,6 +127,7 @@ export async function submitPurchaseDoc(ctx: ServiceCtx, id: string, tx: Tx) {
     const rules = await tx.approvalRule.findMany({ where: { companyId: ctx.companyId, isActive: true, docType: t } });
     triggered.push(...evaluateRules(rules.map((r) => ({ ...r, threshold: r.threshold.toString() })), { docType: t, maxDiscountPct: doc.lines.reduce((m, l) => Decimal.max(m, D(l.discountPct)), new Decimal(0)).toString(), grandTotal: doc.grandTotal.toString() }));
   }
+  if (t === "RFQ" && doc.rfqVendorIds.length < 1) throw new BusinessError("Pick the vendors to ask for quotes.", { fieldErrors: { rfqVendorIds: "Pick at least one vendor" } });
   if (t === "GRN") {
     if (!doc.locationId) throw new BusinessError("Pick the store the goods are received into.", { fieldErrors: { locationId: "Required" } });
     await checkSources(tx, doc.lines.map((l) => ({ sourceLineId: l.sourceLineId, qty: l.qty.toString(), acceptedQty: l.acceptedQty?.toString() ?? null })), "GRN", doc.id);
@@ -136,7 +137,8 @@ export async function submitPurchaseDoc(ctx: ServiceCtx, id: string, tx: Tx) {
   if (t === "BILL") {
     const dup = await tx.purchaseDoc.findFirst({ where: { companyId: ctx.companyId, docType: "BILL", vendorId: doc.vendorId, vendorInvoiceNo: doc.vendorInvoiceNo, status: { not: "CANCELLED" }, id: { not: doc.id } } });
     if (dup) throw new BusinessError(`Vendor invoice ${doc.vendorInvoiceNo} is already booked as ${dup.docNo}.`);
-    const match = await matchBill(tx, doc);
+    // a direct bill (services, expenses) has no PO to match against
+    const match = doc.lines.some((l) => l.sourceLineId) ? await matchBill(tx, doc) : { status: "DIRECT" as const, lines: [] as { lineNo: number; ok: boolean; issues: string[] }[] };
     matchStatus = match.status;
     matchNotes = match.lines.filter((l) => !l.ok);
     if (match.status === "MISMATCH") triggered.push({ reason: `3-way match: ${match.lines.filter((l) => !l.ok).flatMap((l) => l.issues.map((i) => `line ${l.lineNo}: ${i}`)).join(" ")}`, approverRoleKey: "accounts", ruleId: null, metric: "THREE_WAY_MATCH" });
@@ -267,8 +269,8 @@ export async function purchaseBalances(docId: string, tx: Tx = prisma) {
 }
 
 /** Open a draft of the next document with the open quantities (or a selection). */
-export async function convertPurchaseDoc(ctx: ServiceCtx, sourceId: string, target: PurchaseDocType, opts: { selection?: { lineId: string; qty: string }[]; vendorId?: string | null; rates?: Record<string, string> } = {}, tx: Tx) {
-  const src = await tx.purchaseDoc.findFirst({ where: { id: sourceId, companyId: ctx.companyId }, include: { lines: { orderBy: { lineNo: "asc" }, include: { item: { select: { lastPurchaseRate: true } } } } } });
+export async function convertPurchaseDoc(ctx: ServiceCtx, sourceId: string, target: PurchaseDocType, opts: { selection?: { lineId: string; qty: string }[]; vendorId?: string | null; rfqVendorIds?: string[]; rates?: Record<string, string> } = {}, tx: Tx) {
+  const src = await tx.purchaseDoc.findFirst({ where: { id: sourceId, companyId: ctx.companyId }, include: { lines: { orderBy: { lineNo: "asc" }, include: { item: { select: { lastPurchaseRate: true, standardCost: true } } } } } });
   if (!src) throw new BusinessError("Document not found.");
   if (!purchaseCanConvert(src.docType as PurchaseDocType, target)) throw new BusinessError(`A ${PURCHASE_LABEL[src.docType as PurchaseDocType]} cannot become a ${PURCHASE_LABEL[target]}.`);
   if (!PURCHASE_CONVERTIBLE.includes(src.status)) throw new BusinessError(`Only approved documents can be converted; this one is ${purchaseStatusLabel(src.docType, src.status).toLowerCase()}.`);
@@ -282,11 +284,11 @@ export async function convertPurchaseDoc(ctx: ServiceCtx, sourceId: string, targ
   const today = todayIst();
   const draft = await savePurchaseDoc(ctx, {
     docType: target, docDate: today, vendorId, requiredBy: src.requiredBy ? isoDate(src.requiredBy) : null, locationId: target === "GRN" ? (src.locationId ?? store?.id ?? null) : src.locationId,
-    paymentTerms: src.paymentTerms, deliveryTerms: src.deliveryTerms, rfqVendorIds: [], costCentre: src.costCentre, notes: src.notes, source: src.source as "MANUAL", workOrderId: src.workOrderId,
+    paymentTerms: src.paymentTerms, deliveryTerms: src.deliveryTerms, rfqVendorIds: target === "RFQ" ? (opts.rfqVendorIds ?? []) : [], costCentre: src.costCentre, notes: src.notes, source: src.source as "MANUAL", workOrderId: src.workOrderId,
     vendorInvoiceNo: target === "BILL" ? "TBD" : null, vendorInvoiceDate: target === "BILL" ? today : null,
     lines: sel.map((s) => {
       const l = src.lines.find((x) => x.id === s.lineId)!;
-      const rate = opts.rates?.[l.id] ?? (D(l.rate).gt(0) ? l.rate.toString() : (l.item?.lastPurchaseRate?.toString() ?? "0"));
+      const rate = opts.rates?.[l.id] ?? (D(l.rate).gt(0) ? l.rate.toString() : (l.item?.lastPurchaseRate?.toString() ?? (target === "PO" ? l.item?.standardCost.toString() : null) ?? "0"));
       return { itemId: l.itemId, description: l.description, hsnSac: l.hsnSac, uomCode: l.uomCode, qty: D(s.qty).toFixed(3).replace(/\.?0+$/, "") || "0", rate: D(rate).toFixed(2), discountPct: l.discountPct.toString(), taxRatePct: l.taxRatePct.toString(), sourceLineId: l.id, requiredBy: l.requiredBy ? isoDate(l.requiredBy) : null, workOrderId: l.workOrderId };
     }),
   }, tx);
@@ -316,7 +318,7 @@ export async function awardRfq(ctx: ServiceCtx, rfqId: string, award: { lineId: 
   if (!rfq) throw new BusinessError("RFQ not found.");
   if (rfq.status !== "SENT") throw new BusinessError("Send the RFQ and enter quotes before awarding.");
   if (!award.length) throw new BusinessError("Pick a vendor for at least one line.");
-  // the RFQ's lines come from an indent: POs are made from the indent lines so the indent balance stays right
+  // PO lines are drawn from the RFQ lines (which drew on the indent), so nothing is counted twice
   const byVendor = new Map<string, { lineId: string; rate: string }[]>();
   for (const a of award) {
     const q = rfq.quotes.find((x) => x.lineId === a.lineId && x.vendorId === a.vendorId);
@@ -325,21 +327,14 @@ export async function awardRfq(ctx: ServiceCtx, rfqId: string, award: { lineId: 
   }
   const pos = [];
   for (const [vendorId, lines] of byVendor) {
-    const company = await tx.company.findUniqueOrThrow({ where: { id: ctx.companyId }, select: { stateCode: true } });
-    void company;
     const po = await savePurchaseDoc(ctx, {
       docType: "PO", docDate: todayIst(), vendorId, requiredBy: rfq.requiredBy ? isoDate(rfq.requiredBy) : null, locationId: rfq.locationId, notes: `Awarded from ${rfq.docNo}`, rfqVendorIds: [], source: rfq.source as "MANUAL",
       lines: lines.map((x) => {
         const l = rfq.lines.find((r) => r.id === x.lineId)!;
-        return { itemId: l.itemId, description: l.description, hsnSac: l.hsnSac, uomCode: l.uomCode, qty: l.qty.toString(), rate: x.rate, taxRatePct: l.taxRatePct.toString(), sourceLineId: l.sourceLineId, requiredBy: l.requiredBy ? isoDate(l.requiredBy) : null, workOrderId: l.workOrderId };
+        return { itemId: l.itemId, description: l.description, hsnSac: l.hsnSac, uomCode: l.uomCode, qty: l.qty.toString(), rate: x.rate, taxRatePct: l.taxRatePct.toString(), sourceLineId: l.id, requiredBy: l.requiredBy ? isoDate(l.requiredBy) : null, workOrderId: l.workOrderId };
       }),
     }, tx);
     await linkDocs(tx, ctx.companyId, { type: "RFQ", id: rfq.id, no: rfq.docNo }, { type: "PO", id: po.id, no: po.docNo });
-    const indentIds = [...new Set((await tx.purchaseDocLine.findMany({ where: { id: { in: lines.map((x) => rfq.lines.find((r) => r.id === x.lineId)!.sourceLineId).filter((z): z is string => !!z) } }, select: { docId: true } })).map((r) => r.docId))];
-    for (const i of indentIds) {
-      const ind = await tx.purchaseDoc.findUniqueOrThrow({ where: { id: i } });
-      await linkDocs(tx, ctx.companyId, { type: "IND", id: ind.id, no: ind.docNo }, { type: "PO", id: po.id, no: po.docNo });
-    }
     pos.push(po);
   }
   await tx.rfqQuote.updateMany({ where: { rfqId }, data: { isAwarded: false } });
