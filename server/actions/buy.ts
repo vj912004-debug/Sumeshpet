@@ -53,7 +53,7 @@ export async function purchaseDocAction(id: string, action: "markSent" | "cancel
   });
 }
 
-export async function convertPurchaseDocAction(id: string, target: PurchaseDocType, opts?: { selection?: { lineId: string; qty: string }[]; vendorId?: string | null }): Promise<ActionResult<{ id: string; href: string }>> {
+export async function convertPurchaseDocAction(id: string, target: PurchaseDocType, opts?: { selection?: { lineId: string; qty: string }[]; vendorId?: string | null; rfqVendorIds?: string[] }): Promise<ActionResult<{ id: string; href: string }>> {
   return run(async () => {
     const user = await requirePermission(PURCHASE_MODULE[target], "create");
     const ctx = await serviceCtx(user);
