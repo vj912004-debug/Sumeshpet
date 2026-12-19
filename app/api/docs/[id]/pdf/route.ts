@@ -5,7 +5,8 @@ import { prisma } from "@/server/db";
 import { getCurrentUser } from "@/server/session";
 import { writeAudit } from "@/server/audit";
 import { can } from "@/lib/permissions";
-import { DOC_LABEL, DOC_MODULE } from "@/lib/config";
+import { DOC_LABEL } from "@/lib/config";
+import { canAccessDoc } from "@/lib/doc-access";
 import { withRevision } from "@/lib/number-series";
 import { computeTotals } from "@/lib/tax";
 import { formatDate } from "@/lib/format";
@@ -14,14 +15,14 @@ import { SalesDocPdf, type PdfData } from "@/server/pdf/sales-doc-pdf";
 
 export const runtime = "nodejs";
 
-const TITLE: Record<string, string> = { QTN: "Quotation", CPO: "Order acknowledgement", PI: "Proforma invoice", SO: "Sales order" };
+const TITLE: Record<string, string> = { QTN: "Quotation", CPO: "Order acknowledgement", PI: "Proforma invoice", SO: "Sales order", TI: "Tax invoice" };
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
   const { id } = await params;
   const d = await prisma.salesDoc.findFirst({ where: { id, companyId: user.companyId }, include: { lines: { orderBy: { lineNo: "asc" } }, milestones: { orderBy: { seq: "asc" } } } });
-  if (!d || !can(user.permissions, DOC_MODULE[d.docType]!, "view")) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!d || !canAccessDoc(user.permissions, d.docType, d.kind)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const [company, bank] = await Promise.all([
     prisma.company.findUniqueOrThrow({ where: { id: user.companyId } }),
     prisma.companyBankAccount.findFirst({ where: { companyId: user.companyId, isActive: true }, orderBy: { isDefault: "desc" } }),

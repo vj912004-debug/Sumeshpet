@@ -4,14 +4,15 @@ import { prisma } from "../db";
 import { requirePermission, requireUser } from "../session";
 import { convertDoc, decideApproval, docAction, reviseDoc, saveMilestones, saveSalesDoc, submitDoc } from "../services/sales-docs";
 import { BusinessError } from "../services/types";
-import { DOC_MODULE, DOC_ROUTE } from "@/lib/config";
+import { DOC_MODULE, DOC_ROUTE, docModule } from "@/lib/config";
+import { canAccessDoc } from "@/lib/doc-access";
 import type { z } from "zod";
 import type { milestoneSchema, SalesDocInput } from "@/lib/schemas/sell";
 import type { SalesDocType } from "@/lib/doc-status";
 import { run, serviceCtx, type ActionResult } from "./_util";
 
 async function docOf(id: string, companyId: string) {
-  const d = await prisma.salesDoc.findFirst({ where: { id, companyId }, select: { id: true, docType: true } });
+  const d = await prisma.salesDoc.findFirst({ where: { id, companyId }, select: { id: true, docType: true, kind: true } });
   if (!d) throw new BusinessError("Document not found.");
   return d;
 }
@@ -20,7 +21,8 @@ async function docOf(id: string, companyId: string) {
 async function guard(docId: string, action: Parameters<typeof requirePermission>[1]) {
   const me = await requireUser();
   const doc = await docOf(docId, me.companyId);
-  const full = await requirePermission(DOC_MODULE[doc.docType]!, action);
+  const full = await requireUser();
+  if (!canAccessDoc(full.permissions, doc.docType, doc.kind, action)) await requirePermission(docModule(doc.docType, doc.kind), action);
   return { user: full, doc };
 }
 
@@ -33,7 +35,9 @@ function revalidateDoc(type: string, id?: string) {
 
 export async function saveSalesDocAction(input: SalesDocInput & { leadId?: string | null }): Promise<ActionResult<{ id: string }>> {
   return run(async () => {
-    const user = await requirePermission(DOC_MODULE[input.docType]!, input.id ? "edit" : "create");
+    const me = await requireUser();
+    const action = input.id ? "edit" : "create";
+    const user = canAccessDoc(me.permissions, input.docType, input.kind, action) ? me : await requirePermission(docModule(input.docType, input.kind), action);
     const ctx = await serviceCtx(user);
     const doc = await prisma.$transaction((tx) => saveSalesDoc(ctx, input, tx), { timeout: 20000 });
     revalidateDoc(input.docType, doc.id);
@@ -87,7 +91,7 @@ export async function reviseDocAction(id: string): Promise<ActionResult<{ id: st
 export async function convertDocAction(id: string, target: SalesDocType, selection?: { lineId: string; qty: string }[]): Promise<ActionResult<{ id: string; href: string }>> {
   return run(async () => {
     const { user, doc } = await guard(id, "view");
-    await requirePermission(DOC_MODULE[target]!, "create");
+    if (!canAccessDoc(user.permissions, target, doc.kind, "create")) await requirePermission(docModule(target, doc.kind), "create");
     const created = await convertDoc(await serviceCtx(user), id, target, selection);
     revalidateDoc(doc.docType, id);
     revalidateDoc(target, created.id);

@@ -47,6 +47,13 @@ export const DOC_TYPES = {
   SC: { code: "SC", prefix: "SC", label: "Service Call" },
   RC: { code: "RC", prefix: "RC", label: "Rental Contract" },
   AMC: { code: "AMC", prefix: "AMC", label: "AMC Contract" },
+  RDC: { code: "RDC", prefix: "RDC", label: "Rental Dispatch Challan" },
+  RRC: { code: "RRC", prefix: "RRC", label: "Rental Return Challan" },
+  MJ: { code: "MJ", prefix: "MJ", label: "Maintenance Job" },
+  JC: { code: "JC", prefix: "JC", label: "Service Job Card" },
+  SR: { code: "SR", prefix: "SR", label: "Site Report" },
+  LAB: { code: "LAB", prefix: "LAB", label: "Lab Test Report" },
+  EXP: { code: "EXP", prefix: "EXP", label: "Expense Claim" },
 } as const;
 
 export type DocTypeCode = keyof typeof DOC_TYPES;

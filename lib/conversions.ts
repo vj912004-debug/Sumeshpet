@@ -9,20 +9,36 @@ import type { SalesDocType } from "./doc-status";
  */
 export type ConvertTarget = SalesDocType;
 
-export const CONVERSIONS: Record<"LEAD" | SalesDocType, { to: ConvertTarget; label: string }[]> = {
+export type Conversion = { to: ConvertTarget; label: string; /** limit to these document kinds */ kinds?: string[] };
+
+/**
+ * Service documents can be invoiced directly (Phase 2). Machine invoices come from
+ * dispatch with e-invoicing in Phase 3; rental invoices come from the rental billing run.
+ */
+const SERVICE_INVOICE: Conversion = { to: "TI", label: "Create tax invoice", kinds: ["SERVICE"] };
+
+export const CONVERSIONS: Record<"LEAD" | SalesDocType, Conversion[]> = {
   LEAD: [{ to: "QTN", label: "Create quotation" }],
   QTN: [
     { to: "CPO", label: "Record customer PO" },
     { to: "PI", label: "Convert to proforma" },
     { to: "SO", label: "Convert to sales order" },
+    SERVICE_INVOICE,
   ],
   CPO: [
     { to: "PI", label: "Convert to proforma" },
     { to: "SO", label: "Convert to sales order" },
+    SERVICE_INVOICE,
   ],
   PI: [{ to: "SO", label: "Convert to sales order" }],
-  SO: [],
+  SO: [SERVICE_INVOICE],
+  TI: [],
 };
+
+/** Conversions open to a document of this type and kind. */
+export function conversionsFor(from: SalesDocType | "LEAD", kind?: string | null): Conversion[] {
+  return CONVERSIONS[from].filter((c) => !c.kinds || (kind != null && c.kinds.includes(kind)));
+}
 
 /** Source statuses that allow conversion. */
 export const CONVERTIBLE_STATUSES = ["APPROVED", "SENT", "PARTIALLY_CONVERTED"];
@@ -35,8 +51,8 @@ export const HEADER_COPY_FIELDS = [
   "otherTerms", "notes", "salespersonId",
 ] as const;
 
-export function canConvert(from: SalesDocType | "LEAD", to: ConvertTarget): boolean {
-  return CONVERSIONS[from].some((c) => c.to === to);
+export function canConvert(from: SalesDocType | "LEAD", to: ConvertTarget, kind?: string | null): boolean {
+  return conversionsFor(from, kind).some((c) => c.to === to);
 }
 
 export type LineBalance = { lineId: string; qty: string; converted: string; remaining: string };

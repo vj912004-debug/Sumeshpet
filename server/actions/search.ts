@@ -3,6 +3,7 @@ import { prisma } from "../db";
 import { getCurrentUser } from "../session";
 import { can } from "@/lib/permissions";
 import { DOC_LABEL, DOC_MODULE, DOC_ROUTE } from "@/lib/config";
+import { canAccessDoc } from "@/lib/doc-access";
 import { statusLabel } from "@/lib/doc-status";
 import { withRevision } from "@/lib/number-series";
 import { formatINR } from "@/lib/format";
@@ -27,14 +28,14 @@ export async function globalSearch(q: string): Promise<SearchHit[]> {
   const tasks: Promise<void>[] = [];
 
   // Sales documents by number, customer, or customer PO number
-  const docTypes = Object.entries(DOC_MODULE).filter(([t, m]) => t !== "LEAD" && can(p, m)).map(([t]) => t);
+  const docTypes = ["QTN", "CPO", "PI", "SO", "TI"].filter((t) => t === "TI" ? ["RENTAL", "SERVICE", "MACHINE"].some((k) => canAccessDoc(p, t, k)) : can(p, DOC_MODULE[t]!));
   if (docTypes.length) tasks.push((async () => {
     const docs = await prisma.salesDoc.findMany({
       where: { companyId: co, docType: { in: docTypes }, status: { not: "REVISED" }, OR: [{ docNo: contains }, { customerName: contains }, { customerPoNo: contains }, { billingGstin: contains }] },
       orderBy: { docDate: "desc" }, take: 8,
-      select: { id: true, docType: true, docNo: true, revision: true, customerName: true, status: true, grandTotal: true },
+      select: { id: true, docType: true, kind: true, docNo: true, revision: true, customerName: true, status: true, grandTotal: true },
     });
-    hits.push(...docs.map((d) => ({ id: d.id, kind: DOC_LABEL[d.docType] ?? d.docType, title: `${withRevision(d.docNo, d.revision)} · ${d.customerName}`, subtitle: `${statusLabel(d.docType, d.status)} · ${formatINR(d.grandTotal.toString())}`, href: `${DOC_ROUTE[d.docType]}/${d.id}` })));
+    hits.push(...docs.filter((d) => canAccessDoc(p, d.docType, d.kind)).map((d) => ({ id: d.id, kind: DOC_LABEL[d.docType] ?? d.docType, title: `${withRevision(d.docNo, d.revision)} · ${d.customerName}`, subtitle: `${statusLabel(d.docType, d.status)} · ${formatINR(d.grandTotal.toString())}`, href: `${DOC_ROUTE[d.docType]}/${d.id}` })));
   })());
   if (can(p, "sell.lead")) tasks.push((async () => {
     const leads = await prisma.lead.findMany({ where: { companyId: co, OR: [{ docNo: contains }, { companyName: contains }, { contactName: contains }, { phone: contains }] }, orderBy: { docDate: "desc" }, take: 5 });

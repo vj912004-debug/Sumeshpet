@@ -21,6 +21,7 @@ const TITLES: Record<SalesDocType, { title: string; description: string; empty: 
   CPO: { title: "Customer POs", description: "Purchase orders received from customers, recorded against the quotation they accept.", empty: "Record a customer PO by converting an approved quotation." },
   PI: { title: "Proforma invoices", description: "Proformas for advance payment before an order is executed.", empty: "Convert a quotation or customer PO into a proforma." },
   SO: { title: "Sales orders", description: "Confirmed orders with their payment plan. Credit limits are checked when an order is submitted.", empty: "Convert a quotation, customer PO or proforma into a sales order." },
+  TI: { title: "Tax invoices", description: "Rental invoices from the monthly billing run and service invoices. Machine invoices with e-invoice and e-way bill arrive in Phase 3.", empty: "Run rental invoicing, or create an invoice from an approved service quotation or order." },
 };
 const FILTERS: { key: string; label: string; match: (s: string) => boolean }[] = [
   { key: "open", label: "Open", match: (s) => ["DRAFT", "PENDING_APPROVAL", "APPROVED", "SENT", "PARTIALLY_CONVERTED"].includes(s) },

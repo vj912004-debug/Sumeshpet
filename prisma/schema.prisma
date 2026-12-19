@@ -29,26 +29,26 @@ model Company {
   createdById String?
   updatedById String?
 
-  legalName  String
-  tradeName  String?
-  gstin      String   @unique
-  pan        String
-  cin        String?
-  stateCode  String // "24" = Gujarat
+  legalName    String
+  tradeName    String?
+  gstin        String  @unique
+  pan          String
+  cin          String?
+  stateCode    String // "24" = Gujarat
   addressLine1 String
   addressLine2 String?
-  city       String
-  state      String
-  pincode    String
-  phone      String?
-  email      String?
-  website    String?
-  logoUrl    String?
-  currency   String   @default("INR")
-  timeZone   String   @default("Asia/Kolkata")
+  city         String
+  state        String
+  pincode      String
+  phone        String?
+  email        String?
+  website      String?
+  logoUrl      String?
+  currency     String  @default("INR")
+  timeZone     String  @default("Asia/Kolkata")
   /// Day-month on which the financial year starts. India: 1 April.
-  fyStartMonth Int    @default(4)
-  isActive   Boolean  @default(true)
+  fyStartMonth Int     @default(4)
+  isActive     Boolean @default(true)
 
   branches       Branch[]
   users          User[]
@@ -116,35 +116,35 @@ model Branch {
 // ─────────────────────────────────────────────────────────────
 
 model User {
-  id            String   @id @default(cuid())
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  createdById   String?
-  updatedById   String?
-  companyId     String?
-  branchId      String?
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String?
+  branchId    String?
 
   // Better Auth core fields
   name          String
-  email         String   @unique
-  emailVerified Boolean  @default(false)
+  email         String  @unique
+  emailVerified Boolean @default(false)
   image         String?
 
   // ERP fields
-  phone     String?
-  roleId    String?
-  isActive  Boolean @default(true)
+  phone       String?
+  roleId      String?
+  isActive    Boolean   @default(true)
   /// UI preferences: "light" | "dark" | "system"
-  theme     String  @default("system")
+  theme       String    @default("system")
   /// "comfortable" | "compact"
-  density   String  @default("comfortable")
+  density     String    @default("comfortable")
   lastLoginAt DateTime?
 
-  company  Company? @relation(fields: [companyId], references: [id])
-  branch   Branch?  @relation("UserDefaultBranch", fields: [branchId], references: [id])
-  role     Role?    @relation(fields: [roleId], references: [id])
-  sessions Session[]
-  accounts Account[]
+  company       Company?       @relation(fields: [companyId], references: [id])
+  branch        Branch?        @relation("UserDefaultBranch", fields: [branchId], references: [id])
+  role          Role?          @relation(fields: [roleId], references: [id])
+  sessions      Session[]
+  accounts      Account[]
   notifications Notification[]
 
   @@index([companyId])
@@ -290,10 +290,10 @@ model NumberSeries {
   docType   String
   fyId      String
   prefix    String
-  pattern   String @default("{PREFIX}/{FY}/{SEQ}")
-  padding   Int    @default(4)
+  pattern   String  @default("{PREFIX}/{FY}/{SEQ}")
+  padding   Int     @default(4)
   /// Last number issued (0 = none yet)
-  lastValue Int    @default(0)
+  lastValue Int     @default(0)
   isActive  Boolean @default(true)
 
   company Company       @relation(fields: [companyId], references: [id])
@@ -345,7 +345,7 @@ model Notification {
 
   userId   String
   /// "info" | "attention" | "success" | "overdue"
-  kind     String  @default("info")
+  kind     String    @default("info")
   title    String
   body     String?
   href     String?
@@ -451,14 +451,14 @@ model Item {
   updatedById String?
   companyId   String
 
-  code        String
-  name        String
-  description String?
+  code             String
+  name             String
+  description      String?
   /// RAW | BOUGHT_OUT | CONSUMABLE | FINISHED | SPARE | SERVICE | RENTAL | OPTION
-  type        String
-  hsnSac      String
-  taxRateId   String
-  uomId       String
+  type             String
+  hsnSac           String
+  taxRateId        String
+  uomId            String
   reorderLevel     Decimal? @db.Decimal(18, 3)
   standardCost     Decimal  @default(0) @db.Decimal(18, 2)
   lastPurchaseRate Decimal? @db.Decimal(18, 2)
@@ -468,21 +468,24 @@ model Item {
   floorPrice       Decimal  @default(0) @db.Decimal(18, 2)
 
   // Machine specification (filtration plants)
-  capacityLph Int?
-  stages      Int?
+  capacityLph    Int?
+  stages         Int?
   /// TROLLEY | SKID | VEHICLE
-  mounting    String?
+  mounting       String?
   /// For OPTION items: AUTOMATION | ADDON
-  optionGroup String?
+  optionGroup    String?
   /// Base model selectable in the machine configurator
   isConfigurable Boolean @default(false)
   specs          Json?
   isActive       Boolean @default(true)
 
-  taxRate TaxRate     @relation(fields: [taxRateId], references: [id])
-  uom     Uom         @relation(fields: [uomId], references: [id])
-  prices  ItemPrice[]
-  lines   SalesDocLine[]
+  taxRate        TaxRate             @relation(fields: [taxRateId], references: [id])
+  uom            Uom                 @relation(fields: [uomId], references: [id])
+  prices         ItemPrice[]
+  lines          SalesDocLine[]
+  rentalMachines RentalMachine[]
+  rateCard       RentalRateCard?
+  equipment      CustomerEquipment[]
 
   @@unique([companyId, code])
   @@index([companyId, type])
@@ -550,28 +553,33 @@ model Customer {
   updatedById String?
   companyId   String
 
-  code    String
-  name    String
+  code             String
+  name             String
   /// UTILITY | OEM | EPC | INDUSTRIAL | DEALER | OTHER
-  type    String  @default("INDUSTRIAL")
-  pan     String?
-  phone   String?
-  email   String?
-  website String?
+  type             String  @default("INDUSTRIAL")
+  pan              String?
+  phone            String?
+  email            String?
+  website          String?
   paymentTermsDays Int     @default(30)
   creditLimit      Decimal @default(0) @db.Decimal(18, 2)
   /// Opening receivable (e.g. migrated from STERP) until accounts go live
   openingBalance   Decimal @default(0) @db.Decimal(18, 2)
-  priceListId   String?
-  salespersonId String?
-  notes         String?
-  isActive      Boolean  @default(true)
+  priceListId      String?
+  salespersonId    String?
+  notes            String?
+  isActive         Boolean @default(true)
 
-  priceList PriceList?        @relation(fields: [priceListId], references: [id])
-  addresses CustomerAddress[]
-  contacts  CustomerContact[]
-  docs      SalesDoc[]
-  leads     Lead[]
+  priceList       PriceList?          @relation(fields: [priceListId], references: [id])
+  addresses       CustomerAddress[]
+  contacts        CustomerContact[]
+  docs            SalesDoc[]
+  leads           Lead[]
+  equipment       CustomerEquipment[]
+  rentalContracts RentalContract[]
+  serviceCalls    ServiceCall[]
+  amcContracts    AmcContract[]
+  labReports      LabReport[]
 
   @@unique([companyId, code])
   @@index([companyId, name])
@@ -586,31 +594,32 @@ model CustomerAddress {
   updatedAt  DateTime @updatedAt
   customerId String
 
-  label     String // "Head office", "Bharuch substation"
+  label             String // "Head office", "Bharuch substation"
   /// BILLING | SITE | BOTH
-  kind      String  @default("BOTH")
-  gstin     String?
-  line1     String
-  line2     String?
-  city      String
-  state     String
-  stateCode String
-  pincode   String
+  kind              String  @default("BOTH")
+  gstin             String?
+  line1             String
+  line2             String?
+  city              String
+  state             String
+  stateCode         String
+  pincode           String
   isDefaultBilling  Boolean @default(false)
   isDefaultShipping Boolean @default(false)
-  isActive  Boolean @default(true)
+  isActive          Boolean @default(true)
 
-  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer  Customer            @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  equipment CustomerEquipment[]
 
   @@index([customerId])
   @@index([gstin])
 }
 
 model CustomerContact {
-  id          String   @id @default(cuid())
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  customerId  String
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  customerId String
 
   name        String
   designation String?
@@ -632,17 +641,17 @@ model Vendor {
   updatedById String?
   companyId   String
 
-  code    String
-  name    String
-  gstin   String?
-  pan     String?
-  line1   String?
-  city    String?
-  state   String?
-  stateCode String?
-  pincode String?
-  phone   String?
-  email   String?
+  code             String
+  name             String
+  gstin            String?
+  pan              String?
+  line1            String?
+  city             String?
+  state            String?
+  stateCode        String?
+  pincode          String?
+  phone            String?
+  email            String?
   /// e.g. 194C, 194Q, 194J
   tdsSection       String?
   paymentTermsDays Int     @default(30)
@@ -685,14 +694,14 @@ model Lead {
   branchId    String?
   fyId        String
 
-  docNo   String
-  docDate DateTime @db.Date
+  docNo          String
+  docDate        DateTime  @db.Date
   /// NEW | CONTACTED | QUALIFIED | QUOTED | WON | LOST
-  stage   String   @default("NEW")
+  stage          String    @default("NEW")
   /// INDIAMART | TRADEINDIA | DIAL4TRADE | WEBSITE | PHONE | EMAIL | REFERRAL | WALKIN | OTHER
-  source  String
+  source         String
   /// MACHINE | SERVICE | RENTAL
-  kind    String   @default("MACHINE")
+  kind           String    @default("MACHINE")
   customerId     String?
   companyName    String
   contactName    String?
@@ -701,11 +710,11 @@ model Lead {
   city           String?
   stateCode      String?
   requirement    String
-  estimatedValue Decimal  @default(0) @db.Decimal(18, 2)
+  estimatedValue Decimal   @default(0) @db.Decimal(18, 2)
   ownerId        String?
   nextFollowUpAt DateTime?
   lostReason     String?
-  score          Int      @default(0)
+  score          Int       @default(0)
 
   customer   Customer?      @relation(fields: [customerId], references: [id])
   activities LeadActivity[]
@@ -745,15 +754,15 @@ model SalesDoc {
   branchId    String?
   fyId        String
 
-  docType  String // QTN | CPO | PI | SO
-  docNo    String
-  revision Int      @default(0)
+  docType       String // QTN | CPO | PI | SO
+  docNo         String
+  revision      Int      @default(0)
   revisedFromId String?
-  docDate  DateTime @db.Date
+  docDate       DateTime @db.Date
   /// DRAFT | PENDING_APPROVAL | APPROVED | SENT | PARTIALLY_CONVERTED | CONVERTED | LOST | REVISED | CLOSED | CANCELLED
-  status   String   @default("DRAFT")
+  status        String   @default("DRAFT")
   /// MACHINE | SERVICE | RENTAL
-  kind     String   @default("MACHINE")
+  kind          String   @default("MACHINE")
 
   customerId        String
   billingAddressId  String?
@@ -799,7 +808,16 @@ model SalesDoc {
   lostReason      String?
   cancelledReason String?
   cancelledAt     DateTime?
-  isAiDrafted     Boolean @default(false)
+  isAiDrafted     Boolean   @default(false)
+
+  // Phase 2: tax invoices (TI) for rental and service
+  rentalContractId String?
+  serviceCallId    String?
+  amcContractId    String?
+  periodFrom       DateTime? @db.Date
+  periodTo         DateTime? @db.Date
+  /// e.g. "RINV run Dec 2026" or "AMC billing 2 of 4"
+  billingRef       String?
 
   customer   Customer           @relation(fields: [customerId], references: [id])
   lines      SalesDocLine[]
@@ -808,6 +826,8 @@ model SalesDoc {
   @@unique([companyId, docType, docNo, revision])
   @@index([companyId, docType, status])
   @@index([customerId])
+  @@index([rentalContractId])
+  @@index([amcContractId])
   @@index([docNo(ops: raw("gin_trgm_ops"))], type: Gin, map: "SalesDoc_docNo_trgm")
 }
 
@@ -816,29 +836,37 @@ model SalesDocLine {
   docId  String
   lineNo Int
 
-  itemId       String?
-  description  String
-  hsnSac       String
-  uomCode      String
-  qty          Decimal @db.Decimal(18, 3)
-  rate         Decimal @db.Decimal(18, 2)
-  discountPct  Decimal @default(0) @db.Decimal(5, 2)
-  taxRatePct   Decimal @db.Decimal(5, 2)
-  taxableAmount Decimal @default(0) @db.Decimal(18, 2)
-  cgst          Decimal @default(0) @db.Decimal(18, 2)
-  sgst          Decimal @default(0) @db.Decimal(18, 2)
-  igst          Decimal @default(0) @db.Decimal(18, 2)
-  lineTotal     Decimal @default(0) @db.Decimal(18, 2)
+  itemId        String?
+  description   String
+  hsnSac        String
+  uomCode       String
+  qty           Decimal   @db.Decimal(18, 3)
+  rate          Decimal   @db.Decimal(18, 2)
+  discountPct   Decimal   @default(0) @db.Decimal(5, 2)
+  taxRatePct    Decimal   @db.Decimal(5, 2)
+  taxableAmount Decimal   @default(0) @db.Decimal(18, 2)
+  cgst          Decimal   @default(0) @db.Decimal(18, 2)
+  sgst          Decimal   @default(0) @db.Decimal(18, 2)
+  igst          Decimal   @default(0) @db.Decimal(18, 2)
+  lineTotal     Decimal   @default(0) @db.Decimal(18, 2)
   /// Copied from item standard cost (hidden from roles without cost access)
-  unitCost      Decimal? @db.Decimal(18, 2)
+  unitCost      Decimal?  @db.Decimal(18, 2)
   /// Line this one was converted from (partial-conversion tracking)
   sourceLineId  String?
+  // Phase 2: rental billing period of this line
+  rentalLineId  String?
+  periodFrom    DateTime? @db.Date
+  periodTo      DateTime? @db.Date
+  billingNote   String?
+  /// RENT | MINIMUM | OPERATOR | TRANSPORT | DAMAGE (rental) — lets a cancelled invoice roll back exactly
+  chargeKind    String?
 
   doc  SalesDoc @relation(fields: [docId], references: [id], onDelete: Cascade)
   item Item?    @relation(fields: [itemId], references: [id])
 
   @@index([docId])
   @@index([sourceLineId])
+  @@index([rentalLineId])
 }
 
 model PaymentMilestone {
@@ -883,37 +911,783 @@ model ApprovalRule {
   updatedById String?
   companyId   String
 
-  name      String
-  docType   String
+  name            String
+  docType         String
   /// DISCOUNT_PCT | GRAND_TOTAL | CREDIT_LIMIT | BELOW_FLOOR
-  metric    String
-  threshold Decimal @default(0) @db.Decimal(18, 2)
-  approverRoleKey String @default("owner")
-  isActive  Boolean @default(true)
+  metric          String
+  threshold       Decimal @default(0) @db.Decimal(18, 2)
+  approverRoleKey String  @default("owner")
+  isActive        Boolean @default(true)
 }
 
 model ApprovalRequest {
-  id          String    @id @default(cuid())
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  companyId   String
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  companyId String
 
-  docType     String
-  docId       String
-  docNo       String
-  ruleId      String?
-  metric      String
-  reason      String
+  docType         String
+  docId           String
+  docNo           String
+  ruleId          String?
+  metric          String
+  reason          String
   approverRoleKey String
   /// PENDING | APPROVED | REJECTED
-  status      String    @default("PENDING")
+  status          String    @default("PENDING")
   requestedById   String?
   requestedByName String?
   decidedById     String?
   decidedByName   String?
-  decidedAt   DateTime?
-  comment     String?
+  decidedAt       DateTime?
+  comment         String?
 
   @@index([docId])
   @@index([companyId, status])
+}
+
+// ═════════════════════════════════════════════════════════════
+// Phase 2 — Shared masters for Rent & Serve
+// ═════════════════════════════════════════════════════════════
+
+/// A machine in the rental fleet (asset). `status` is a cached value that
+/// services recompute from bookings, movements and maintenance.
+model RentalMachine {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  branchId    String?
+
+  code         String // asset tag, e.g. RM-04
+  serialNo     String
+  name         String
+  /// rental item that carries the rate card, HSN/SAC and GST
+  itemId       String?
+  capacityLph  Int?
+  stages       Int?
+  mounting     String?
+  yearOfMfg    Int?
+  purchaseDate DateTime? @db.Date
+  /// hidden from roles without cost access
+  purchaseCost Decimal   @default(0) @db.Decimal(18, 2)
+  /// AVAILABLE | RESERVED | ON_RENT | IN_TRANSIT | MAINTENANCE | RETIRED
+  status       String    @default("AVAILABLE")
+  location     String    @default("Rental yard")
+  hourMeter    Decimal   @default(0) @db.Decimal(18, 1)
+  qrToken      String    @unique @default(cuid())
+  notes        String?
+  isActive     Boolean   @default(true)
+
+  item        Item?                @relation(fields: [itemId], references: [id])
+  bookings    RentalBooking[]
+  lines       RentalContractLine[]
+  maintenance MaintenanceJob[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+}
+
+/// Rental rates for a rental item (per day / week / month) with minimum period and deposit.
+model RentalRateCard {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+
+  itemId          String  @unique
+  dayRate         Decimal @default(0) @db.Decimal(18, 2)
+  weekRate        Decimal @default(0) @db.Decimal(18, 2)
+  monthRate       Decimal @default(0) @db.Decimal(18, 2)
+  /// lowest rate the rental manager may contract without approval
+  floorMonthRate  Decimal @default(0) @db.Decimal(18, 2)
+  minDays         Int     @default(30)
+  depositAmount   Decimal @default(0) @db.Decimal(18, 2)
+  operatorDayRate Decimal @default(0) @db.Decimal(18, 2)
+  /// DAY | WEEK | MONTH
+  defaultBasis    String  @default("MONTH")
+  isActive        Boolean @default(true)
+
+  item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+}
+
+/// Customer's transformers and Sumesh machines installed at customer sites.
+model CustomerEquipment {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+
+  customerId     String
+  siteAddressId  String?
+  /// TRANSFORMER | SUMESH_MACHINE | OTHER
+  kind           String    @default("TRANSFORMER")
+  name           String // "T2 · 50 MVA 132/33 kV"
+  serialNo       String?
+  make           String?
+  ratingKva      Int?
+  voltageClass   String?
+  oilQtyLtr      Int?
+  yearOfMfg      Int?
+  /// for Sumesh machines: the model that was sold
+  itemId         String?
+  commissionedOn DateTime? @db.Date
+  warrantyUntil  DateTime? @db.Date
+  /// QR on Sumesh machines lets the customer raise a service call
+  qrToken        String    @unique @default(cuid())
+  /// cached from the latest oil reading
+  oilVerdict     String? // PASS | WARN | FAIL
+  oilAlert       String?
+  oilCheckedAt   DateTime?
+  isActive       Boolean   @default(true)
+
+  customer    Customer         @relation(fields: [customerId], references: [id])
+  siteAddress CustomerAddress? @relation(fields: [siteAddressId], references: [id])
+  item        Item?            @relation(fields: [itemId], references: [id])
+  readings    OilReading[]
+  calls       ServiceCall[]
+  amcLinks    AmcEquipment[]
+
+  @@index([companyId, customerId])
+  @@index([serialNo])
+}
+
+model Technician {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  branchId    String?
+
+  /// login used in the technician app
+  userId   String? @unique
+  name     String
+  phone    String?
+  /// comma-separated: FILTRATION, DRY_OUT, OIL_TEST, REPAIR, COMMISSIONING, ELECTRICAL
+  skills   String  @default("")
+  baseCity String  @default("Vadodara")
+  /// hidden from roles without cost access
+  dayRate  Decimal @default(0) @db.Decimal(18, 2)
+  isActive Boolean @default(true)
+
+  @@index([companyId])
+}
+
+/// Configurable oil test list with limits (brief §11: thresholds to confirm with the client).
+model OilTestParameter {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+
+  code      String // BDV, PPM, ACID, TAND, IFT, FLASH
+  name      String
+  unit      String
+  /// MIN: value must stay at or above the limit (BDV). MAX: at or below (moisture).
+  direction String   @default("MIN")
+  warnLimit Decimal? @db.Decimal(18, 4)
+  failLimit Decimal  @db.Decimal(18, 4)
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+
+  @@unique([companyId, code])
+}
+
+// ═════════════════════════════════════════════════════════════
+// Phase 2 — Rent
+// ═════════════════════════════════════════════════════════════
+
+/// Rental contract (agreement). Lines are machines. The original end date is
+/// never edited after confirmation: extensions are amendments.
+model RentalContract {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  branchId    String?
+  fyId        String
+
+  docNo   String
+  docDate DateTime @db.Date
+  /// DRAFT | CONFIRMED | ACTIVE | CLOSED | CANCELLED
+  status  String   @default("DRAFT")
+
+  customerId       String
+  billingAddressId String
+  siteAddressId    String
+  contactId        String?
+  customerName     String
+  billingGstin     String?
+  billingAddress   Json
+  siteAddress      Json
+  contactName      String?
+  placeOfSupply    String
+  isInterState     Boolean   @default(false)
+  customerPoNo     String?
+  customerPoDate   DateTime? @db.Date
+
+  startDate      DateTime @db.Date
+  /// end date as signed; changes only through amendments
+  endDate        DateTime @db.Date
+  currentEndDate DateTime @db.Date
+  /// DAY | WEEK | MONTH
+  billingBasis   String   @default("MONTH")
+  minDays        Int      @default(30)
+
+  depositAmount     Decimal   @default(0) @db.Decimal(18, 2)
+  depositReceived   Decimal   @default(0) @db.Decimal(18, 2)
+  depositReceivedOn DateTime? @db.Date
+  depositRef        String?
+  depositRefunded   Decimal   @default(0) @db.Decimal(18, 2)
+  depositRefundedOn DateTime? @db.Date
+  damageDeducted    Decimal   @default(0) @db.Decimal(18, 2)
+
+  /// to + fro transport billed to the customer (first invoice)
+  transportCharges Decimal   @default(0) @db.Decimal(18, 2)
+  transportBilled  Boolean   @default(false)
+  /// our transport cost (contract P&L)
+  transportCost    Decimal   @default(0) @db.Decimal(18, 2)
+  operatorRequired Boolean   @default(false)
+  operatorDayRate  Decimal   @default(0) @db.Decimal(18, 2)
+  terms            String?
+  notes            String?
+  sourceQuoteId    String?
+  confirmedAt      DateTime?
+  closedAt         DateTime?
+  cancelledReason  String?
+
+  customer   Customer             @relation(fields: [customerId], references: [id])
+  lines      RentalContractLine[]
+  amendments RentalAmendment[]
+  challans   RentalChallan[]
+  damages    DamageAssessment[]
+
+  @@unique([companyId, docNo])
+  @@index([companyId, status])
+  @@index([docNo(ops: raw("gin_trgm_ops"))], type: Gin, map: "RentalContract_docNo_trgm")
+}
+
+model RentalContractLine {
+  id         String @id @default(cuid())
+  contractId String
+  lineNo     Int
+
+  machineId       String
+  itemId          String?
+  description     String
+  hsnSac          String    @default("997319")
+  taxRatePct      Decimal   @default(18) @db.Decimal(5, 2)
+  /// rate per billing basis unit (day / week / month)
+  rate            Decimal   @db.Decimal(18, 2)
+  /// BOOKED | DISPATCHED | RETURNED | CANCELLED
+  status          String    @default("BOOKED")
+  dispatchedAt    DateTime? @db.Date
+  returnedAt      DateTime? @db.Date
+  /// last day already invoiced (inclusive)
+  billedUpTo      DateTime? @db.Date
+  minChargeBilled Boolean   @default(false)
+
+  contract RentalContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  machine  RentalMachine  @relation(fields: [machineId], references: [id])
+
+  @@index([contractId])
+  @@index([machineId])
+}
+
+model RentalAmendment {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  contractId String
+  seq        Int
+  /// EXTENSION | EARLY_END
+  kind       String
+  oldEndDate DateTime @db.Date
+  newEndDate DateTime @db.Date
+  reason     String
+  byId       String?
+  byName     String?
+
+  contract RentalContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@index([contractId])
+}
+
+/// Availability blocks. A machine may not have two active blocks that overlap.
+model RentalBooking {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  companyId String
+
+  machineId        String
+  fromDate         DateTime @db.Date
+  toDate           DateTime @db.Date
+  /// CONTRACT | MAINTENANCE | HOLD
+  kind             String
+  contractId       String?
+  contractLineId   String?  @unique
+  maintenanceJobId String?  @unique
+  label            String
+  isActive         Boolean  @default(true)
+
+  machine RentalMachine @relation(fields: [machineId], references: [id])
+
+  @@index([machineId, fromDate, toDate])
+}
+
+/// Returnable delivery challan (RDC) and return challan (RRC).
+model RentalChallan {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  createdById String?
+  companyId   String
+  fyId        String
+
+  /// RDC | RRC
+  docType       String
+  docNo         String
+  docDate       DateTime @db.Date
+  contractId    String
+  vehicleNo     String?
+  transporter   String?
+  lrNo          String?
+  driverName    String?
+  driverPhone   String?
+  /// pre-dispatch or return checklist [{label, ok}]
+  checklist     Json?
+  notes         String?
+  createdByName String?
+
+  contract RentalContract      @relation(fields: [contractId], references: [id])
+  lines    RentalChallanLine[]
+
+  @@unique([companyId, docType, docNo])
+  @@index([contractId])
+}
+
+model RentalChallanLine {
+  id             String   @id @default(cuid())
+  challanId      String
+  contractLineId String
+  machineId      String
+  machineLabel   String
+  hourMeter      Decimal? @db.Decimal(18, 1)
+  /// OK | DAMAGED | PARTS_MISSING
+  condition      String   @default("OK")
+  remarks        String?
+
+  challan RentalChallan @relation(fields: [challanId], references: [id], onDelete: Cascade)
+
+  @@index([challanId])
+}
+
+model DamageAssessment {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  companyId   String
+
+  contractId       String
+  contractLineId   String
+  machineId        String
+  challanId        String?
+  description      String
+  /// our repair estimate (cost)
+  repairEstimate   Decimal @default(0) @db.Decimal(18, 2)
+  /// amount charged to the customer
+  chargeAmount     Decimal @default(0) @db.Decimal(18, 2)
+  /// ASSESSED | BILLED | DEDUCTED | WAIVED
+  status           String  @default("ASSESSED")
+  maintenanceJobId String?
+  invoiceId        String?
+
+  contract RentalContract @relation(fields: [contractId], references: [id])
+
+  @@index([contractId])
+}
+
+/// Preventive / breakdown / damage-repair job on a fleet machine. Blocks availability while open.
+model MaintenanceJob {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  fyId        String
+
+  docNo       String
+  docDate     DateTime  @db.Date
+  machineId   String
+  /// PREVENTIVE | BREAKDOWN | DAMAGE_REPAIR | PRE_DISPATCH
+  kind        String
+  /// OPEN | DONE | CANCELLED
+  status      String    @default("OPEN")
+  contractId  String?
+  /// breakdown at site: machine stays on rent, no availability block
+  atSite      Boolean   @default(false)
+  fromDate    DateTime  @db.Date
+  toDate      DateTime  @db.Date
+  description String
+  workDone    String?
+  labourCost  Decimal   @default(0) @db.Decimal(18, 2)
+  otherCost   Decimal   @default(0) @db.Decimal(18, 2)
+  closedAt    DateTime?
+
+  machine RentalMachine      @relation(fields: [machineId], references: [id])
+  spares  MaintenanceSpare[]
+
+  @@unique([companyId, docNo])
+  @@index([machineId])
+}
+
+model MaintenanceSpare {
+  id          String  @id @default(cuid())
+  jobId       String
+  itemId      String?
+  description String
+  qty         Decimal @db.Decimal(18, 3)
+  unitCost    Decimal @db.Decimal(18, 2)
+
+  job MaintenanceJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+}
+
+model RentalInvoiceRun {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  companyId  String
+  periodFrom DateTime @db.Date
+  periodTo   DateTime @db.Date
+  /// MANUAL | SCHEDULED
+  trigger    String   @default("MANUAL")
+  byName     String?
+  invoices   Int      @default(0)
+  totalValue Decimal  @default(0) @db.Decimal(18, 2)
+  skipped    Json?
+
+  @@index([companyId, periodFrom])
+}
+
+// ═════════════════════════════════════════════════════════════
+// Phase 2 — Serve
+// ═════════════════════════════════════════════════════════════
+
+model ServiceCall {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  branchId    String?
+  fyId        String
+
+  docNo      String
+  reportedAt DateTime
+  /// PHONE | EMAIL | WHATSAPP | QR | PORTAL | AMC | RENTAL | WALKIN
+  source     String   @default("PHONE")
+  /// BREAKDOWN | FILTRATION | DRY_OUT | OIL_TEST | REPAIR | COMMISSIONING | AMC_VISIT | INSPECTION
+  kind       String
+  /// LOW | NORMAL | HIGH | CRITICAL
+  priority   String   @default("NORMAL")
+  /// OPEN | SCHEDULED | IN_PROGRESS | COMPLETED | CLOSED | CANCELLED
+  status     String   @default("OPEN")
+  /// WARRANTY | AMC | RENTAL | CHARGEABLE
+  coverage   String   @default("CHARGEABLE")
+
+  customerId       String
+  siteAddressId    String?
+  contactId        String?
+  customerName     String
+  siteLabel        String?
+  siteCity         String?
+  siteStateCode    String?
+  contactName      String?
+  contactPhone     String?
+  equipmentId      String?
+  rentalMachineId  String?
+  rentalContractId String?
+  amcContractId    String?
+  amcVisitId       String? @unique
+
+  description     String
+  reportedBy      String?
+  responseDueAt   DateTime
+  resolutionDueAt DateTime
+  respondedAt     DateTime?
+  resolvedAt      DateTime?
+  closedAt        DateTime?
+  resolution      String?
+  cancelledReason String?
+
+  customer  Customer           @relation(fields: [customerId], references: [id])
+  equipment CustomerEquipment? @relation(fields: [equipmentId], references: [id])
+  visits    ServiceVisit[]
+
+  @@unique([companyId, docNo])
+  @@index([companyId, status])
+  @@index([equipmentId])
+  @@index([docNo(ops: raw("gin_trgm_ops"))], type: Gin, map: "ServiceCall_docNo_trgm")
+}
+
+/// Job card: one planned visit by a crew. The site report is filed against it.
+model ServiceVisit {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  fyId        String
+
+  docNo            String
+  callId           String
+  plannedDate      DateTime  @db.Date
+  plannedDays      Int       @default(1)
+  /// PLANNED | IN_PROGRESS | SUBMITTED | VERIFIED | CANCELLED
+  status           String    @default("PLANNED")
+  leadTechnicianId String
+  technicianIds    String[]
+  /// returnable kit [{itemId, description, qty, returnedQty}]
+  kit              Json?
+  instructions     String?
+  startedAt        DateTime?
+
+  call   ServiceCall @relation(fields: [callId], references: [id])
+  report SiteReport?
+
+  @@unique([companyId, docNo])
+  @@index([callId])
+  @@index([plannedDate])
+}
+
+model SiteReport {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  companyId String
+  fyId      String
+
+  docNo                 String
+  visitId               String    @unique
+  callId                String
+  arrivedAt             DateTime
+  completedAt           DateTime
+  hoursWorked           Decimal   @db.Decimal(6, 2)
+  workDone              String
+  /// [{label, done}]
+  checklist             Json?
+  oilProcessedLtr       Int?
+  customerRemarks       String?
+  signedByName          String?
+  signatureAttachmentId String?
+  /// GPS at arrival, if the device allowed it
+  arrivalLat            Decimal?  @db.Decimal(9, 6)
+  arrivalLng            Decimal?  @db.Decimal(9, 6)
+  /// idempotency key from the offline technician app
+  clientId              String?   @unique
+  /// SUBMITTED | VERIFIED
+  status                String    @default("SUBMITTED")
+  submittedById         String?
+  submittedByName       String?
+  verifiedById          String?
+  verifiedByName        String?
+  verifiedAt            DateTime?
+
+  visit ServiceVisit @relation(fields: [visitId], references: [id])
+
+  @@unique([companyId, docNo])
+}
+
+model OilReading {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  companyId String
+
+  equipmentId  String
+  takenAt      DateTime
+  /// BEFORE | AFTER | ROUTINE | LAB
+  stage        String
+  /// { BDV: 62, PPM: 8, … } keyed by OilTestParameter.code
+  values       Json
+  /// PASS | WARN | FAIL
+  verdict      String
+  flags        String?
+  siteReportId String?
+  labReportId  String?
+  takenByName  String?
+
+  equipment CustomerEquipment @relation(fields: [equipmentId], references: [id])
+
+  @@index([equipmentId, takenAt])
+}
+
+model LabReport {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  fyId        String
+
+  docNo           String
+  docDate         DateTime  @db.Date
+  /// DRAFT | ISSUED | CANCELLED
+  status          String    @default("DRAFT")
+  customerId      String
+  customerName    String
+  equipmentId     String?
+  callId          String?
+  sampleNo        String
+  sampledAt       DateTime  @db.Date
+  receivedAt      DateTime  @db.Date
+  sampledBy       String?
+  samplePoint     String?
+  /// [{code, name, unit, value, direction, warnLimit, failLimit, verdict}]
+  results         Json
+  verdict         String    @default("PASS")
+  remarks         String?
+  testedByName    String?
+  issuedAt        DateTime?
+  cancelledReason String?
+
+  customer Customer @relation(fields: [customerId], references: [id])
+
+  @@unique([companyId, docNo])
+  @@index([equipmentId])
+}
+
+model ExpenseClaim {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  companyId   String
+  fyId        String
+
+  docNo         String
+  claimDate     DateTime  @db.Date
+  technicianId  String
+  visitId       String?
+  callId        String?
+  /// SUBMITTED | APPROVED | REJECTED | PAID
+  status        String    @default("SUBMITTED")
+  total         Decimal   @default(0) @db.Decimal(18, 2)
+  note          String?
+  decidedByName String?
+  decidedAt     DateTime?
+  comment       String?
+  clientId      String?   @unique
+
+  lines ExpenseLine[]
+
+  @@unique([companyId, docNo])
+  @@index([technicianId])
+}
+
+model ExpenseLine {
+  id          String  @id @default(cuid())
+  claimId     String
+  /// TRAVEL | STAY | DA | LOCAL | OTHER
+  kind        String
+  description String
+  amount      Decimal @db.Decimal(18, 2)
+
+  claim ExpenseClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([claimId])
+}
+
+model AmcContract {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  branchId    String?
+  fyId        String
+
+  docNo   String
+  docDate DateTime @db.Date
+  /// DRAFT | ACTIVE | EXPIRED | RENEWED | CANCELLED
+  status  String   @default("DRAFT")
+
+  customerId       String
+  billingAddressId String
+  siteAddressId    String
+  customerName     String
+  billingGstin     String?
+  billingAddress   Json
+  siteAddress      Json
+  placeOfSupply    String
+  isInterState     Boolean @default(false)
+  customerPoNo     String?
+
+  startDate        DateTime  @db.Date
+  endDate          DateTime  @db.Date
+  visitsPerYear    Int       @default(4)
+  scope            String
+  /// contract value before GST
+  value            Decimal   @db.Decimal(18, 2)
+  sacCode          String    @default("998719")
+  taxRatePct       Decimal   @default(18) @db.Decimal(5, 2)
+  /// UPFRONT | HALF_YEARLY | QUARTERLY | MONTHLY
+  billingFrequency String    @default("QUARTERLY")
+  /// response SLA in hours for calls under this contract
+  responseHours    Int       @default(24)
+  renewedFromId    String?
+  renewalQuoteId   String?
+  sourceQuoteId    String?
+  activatedAt      DateTime?
+  cancelledReason  String?
+
+  customer  Customer       @relation(fields: [customerId], references: [id])
+  equipment AmcEquipment[]
+  visits    AmcVisit[]
+
+  @@unique([companyId, docNo])
+  @@index([companyId, status])
+}
+
+model AmcEquipment {
+  id          String @id @default(cuid())
+  contractId  String
+  equipmentId String
+
+  contract  AmcContract       @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  equipment CustomerEquipment @relation(fields: [equipmentId], references: [id])
+
+  @@unique([contractId, equipmentId])
+}
+
+model AmcVisit {
+  id         String   @id @default(cuid())
+  contractId String
+  seq        Int
+  dueDate    DateTime @db.Date
+  /// SCHEDULED | CALL_RAISED | DONE | MISSED | CANCELLED
+  status     String   @default("SCHEDULED")
+  callId     String?
+
+  contract AmcContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@index([contractId])
+  @@index([dueDate])
 }

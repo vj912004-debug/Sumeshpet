@@ -5,8 +5,9 @@ import { getBalances, getChain } from "../services/sales-docs";
 import { loadExtras } from "./record";
 import { can, isFieldHidden } from "@/lib/permissions";
 import { availableActions, type SalesDocType } from "@/lib/doc-status";
-import { CONVERSIONS, CONVERTIBLE_STATUSES } from "@/lib/conversions";
-import { DOC_MODULE, DOC_ROUTE } from "@/lib/config";
+import { conversionsFor, CONVERTIBLE_STATUSES } from "@/lib/conversions";
+import { canAccessDoc } from "@/lib/doc-access";
+import { DOC_ROUTE, docModule } from "@/lib/config";
 import { withRevision } from "@/lib/number-series";
 import { GST_STATES } from "@/lib/gstin";
 import type { DocLineInput, SalesDocInput } from "@/lib/schemas/sell";
@@ -51,11 +52,11 @@ export async function loadDocView(user: CurrentUser, type: SalesDocType, id: str
   const uname = new Map(users.map((u) => [u.id, u.name]));
   const hideCost = isFieldHidden(user.permissions, "SalesDocLine", "unitCost");
   const hideMargin = isFieldHidden(user.permissions, "SalesDoc", "estimatedMargin");
-  const mod = DOC_MODULE[type]!;
+  const mod = docModule(type, doc.kind);
   const balById = new Map(balances.map((b) => [b.lineId, b]));
   const cost = doc.lines.reduce((s, l) => s + (l.unitCost ? Number(l.unitCost) * Number(l.qty) : 0), 0);
   const hasCost = doc.lines.some((l) => l.unitCost !== null);
-  const conversions = CONVERTIBLE_STATUSES.includes(doc.status) ? CONVERSIONS[type].filter((c) => can(user.permissions, DOC_MODULE[c.to]!, "create")) : [];
+  const conversions = CONVERTIBLE_STATUSES.includes(doc.status) ? conversionsFor(type, doc.kind).filter((c) => canAccessDoc(user.permissions, c.to, doc.kind, "create")) : [];
 
   return {
     doc: {
@@ -91,7 +92,7 @@ export async function loadDocView(user: CurrentUser, type: SalesDocType, id: str
     conversions,
     actions: availableActions(type, doc.status),
     perms: {
-      edit: can(user.permissions, mod, "edit"), approve: can(user.permissions, mod, "approve"), cancel: can(user.permissions, mod, "cancel"),
+      edit: canAccessDoc(user.permissions, type, doc.kind, "edit"), approve: can(user.permissions, mod, "approve"), cancel: canAccessDoc(user.permissions, type, doc.kind, "cancel"),
       roleKey: user.roleKey,
     },
     extras,

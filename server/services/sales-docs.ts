@@ -63,6 +63,7 @@ async function buildDoc(ctx: ServiceCtx, data: z.output<typeof salesDocSchema>, 
       qty: l.qty, rate: l.rate, discountPct: l.discountPct, taxRatePct: l.taxRatePct,
       taxableAmount: r.taxable, cgst: r.cgst, sgst: r.sgst, igst: r.igst, lineTotal: r.total,
       unitCost: item ? item.standardCost : null, sourceLineId: l.sourceLineId || null,
+      rentalLineId: l.rentalLineId || null, periodFrom: toDate(l.periodFrom), periodTo: toDate(l.periodTo), billingNote: emptyToNull(l.billingNote), chargeKind: emptyToNull(l.chargeKind),
     };
   });
 
@@ -307,6 +308,7 @@ export async function docAction(ctx: ServiceCtx, docId: string, action: Exclude<
       },
     });
     if (action === "cancel" || action === "markLost") await tx.approvalRequest.updateMany({ where: { docId: doc.id, status: "PENDING" }, data: { status: "REJECTED", comment: `Closed: document ${action === "cancel" ? "cancelled" : "lost"}.`, decidedAt: new Date() } });
+    if (action === "cancel" && doc.docType === "TI" && doc.rentalContractId) await rollbackRentalInvoice(tx, doc.id, doc.rentalContractId);
     if (action === "markLost") {
       const leadLink = await tx.documentLink.findFirst({ where: { childId: doc.id, parentType: "LEAD" } });
       if (leadLink) await tx.lead.update({ where: { id: leadLink.parentId }, data: { stage: "LOST", lostReason: reason } });
@@ -314,6 +316,25 @@ export async function docAction(ctx: ServiceCtx, docId: string, action: Exclude<
     await writeAudit({ companyId: ctx.companyId, user: ctx.user, action: action === "cancel" ? "cancel" : "status", entity: "SalesDoc", entityId: doc.id, label: `${DOC_LABEL[doc.docType]} ${docDisplayNo(doc)}`, before: { status: doc.status }, after: { status, ...(reason ? { reason } : {}) } }, tx);
     return { status };
   });
+}
+
+/**
+ * A cancelled rental invoice releases what it billed: billed-up-to dates fall back to the
+ * last non-cancelled invoice, minimum-period and transport flags reset, damages become billable again.
+ */
+async function rollbackRentalInvoice(tx: Tx, invoiceId: string, contractId: string) {
+  const live = await tx.salesDocLine.findMany({
+    where: { doc: { rentalContractId: contractId, docType: "TI", status: { not: "CANCELLED" }, id: { not: invoiceId } } },
+    select: { rentalLineId: true, periodTo: true, chargeKind: true },
+  });
+  const lines = await tx.rentalContractLine.findMany({ where: { contractId } });
+  for (const l of lines) {
+    const mine = live.filter((x) => x.rentalLineId === l.id);
+    const last = mine.filter((x) => x.chargeKind === "RENT" && x.periodTo).map((x) => x.periodTo!).sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
+    await tx.rentalContractLine.update({ where: { id: l.id }, data: { billedUpTo: last, minChargeBilled: mine.some((x) => x.chargeKind === "MINIMUM") } });
+  }
+  await tx.rentalContract.update({ where: { id: contractId }, data: { transportBilled: live.some((x) => x.chargeKind === "TRANSPORT") } });
+  await tx.damageAssessment.updateMany({ where: { invoiceId }, data: { status: "ASSESSED", invoiceId: null } });
 }
 
 /** Amend: new revision R(n+1) as Draft; the old version is kept as REVISED. */
@@ -356,7 +377,7 @@ export async function convertDoc(ctx: ServiceCtx, sourceId: string, target: Sale
   return prisma.$transaction(async (tx) => {
     const src = await tx.salesDoc.findFirst({ where: { id: sourceId, companyId: ctx.companyId }, include: { lines: { orderBy: { lineNo: "asc" } } } });
     if (!src) throw new BusinessError("Document not found.");
-    if (!canConvert(src.docType as SalesDocType, target)) throw new BusinessError(`A ${DOC_LABEL[src.docType]} cannot be converted to a ${DOC_LABEL[target]}.`);
+    if (!canConvert(src.docType as SalesDocType, target, src.kind)) throw new BusinessError(`A ${DOC_LABEL[src.docType]} cannot be converted to a ${DOC_LABEL[target]}.`);
     if (!CONVERTIBLE_STATUSES.includes(src.status)) throw new BusinessError(`Only approved documents can be converted; this one is ${statusLabel(src.docType, src.status).toLowerCase()}.`);
 
     const balances = await getBalances(src.id, tx);
@@ -432,32 +453,4 @@ async function findLeadAncestor(tx: Tx, docId: string, depth = 0): Promise<strin
 }
 
 // ── Chain ─────────────────────────────────────────────────────
-
-export type ChainEntry = { id: string; type: string; docNo: string; status: string; href: string; current: boolean };
-const TYPE_ORDER = ["LEAD", "QTN", "CPO", "PI", "SO", "WO", "TI", "DC", "RCPT"];
-
-/** Every document linked to `docId`, upstream and downstream, in flow order. */
-export async function getChain(docId: string, tx: Tx = prisma): Promise<ChainEntry[]> {
-  const seen = new Map<string, { type: string }>();
-  const walk = async (id: string, type: string, dir: "up" | "down" | "both") => {
-    if (seen.has(id)) return;
-    seen.set(id, { type });
-    if (dir !== "down") for (const l of await tx.documentLink.findMany({ where: { childId: id } })) await walk(l.parentId, l.parentType, "up");
-    if (dir !== "up") for (const l of await tx.documentLink.findMany({ where: { parentId: id } })) await walk(l.childId, l.childType, "down");
-  };
-  const self = await tx.salesDoc.findUnique({ where: { id: docId }, select: { docType: true } });
-  const lead = self ? null : await tx.lead.findUnique({ where: { id: docId }, select: { id: true } });
-  await walk(docId, self?.docType ?? (lead ? "LEAD" : "QTN"), "both");
-
-  const ids = [...seen.keys()];
-  const [docs, leads] = await Promise.all([
-    tx.salesDoc.findMany({ where: { id: { in: ids } }, select: { id: true, docType: true, docNo: true, revision: true, status: true, createdAt: true } }),
-    tx.lead.findMany({ where: { id: { in: ids } }, select: { id: true, docNo: true, stage: true, createdAt: true } }),
-  ]);
-  const entries = [
-    ...leads.map((l) => ({ id: l.id, type: "LEAD", docNo: l.docNo, status: l.stage, href: `${DOC_ROUTE.LEAD}?id=${l.id}`, current: l.id === docId, at: l.createdAt })),
-    ...docs.filter((d) => d.status !== "REVISED" || d.id === docId).map((d) => ({ id: d.id, type: d.docType, docNo: docDisplayNo(d), status: d.status, href: `${DOC_ROUTE[d.docType]}/${d.id}`, current: d.id === docId, at: d.createdAt })),
-  ];
-  entries.sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type) || a.at.getTime() - b.at.getTime());
-  return entries.map(({ at: _at, ...e }) => e);
-}
+export { getChain, type ChainEntry } from "./chain";

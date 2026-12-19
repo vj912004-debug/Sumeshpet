@@ -18,11 +18,17 @@ export const docLineSchema = z.object({
   discountPct: pct.default("0"),
   taxRatePct: pct,
   sourceLineId: z.string().optional().nullable(),
+  // rental billing details (kept as-is when an invoice draft is edited)
+  rentalLineId: z.string().optional().nullable(),
+  periodFrom: optDate,
+  periodTo: optDate,
+  billingNote: optText,
+  chargeKind: optText,
 });
 
 export const salesDocSchema = z.object({
   id: z.string().optional(),
-  docType: z.enum(["QTN", "CPO", "PI", "SO"]),
+  docType: z.enum(["QTN", "CPO", "PI", "SO", "TI"]),
   kind: z.enum(["MACHINE", "SERVICE", "RENTAL"]).default("MACHINE"),
   docDate: isoDate,
   customerId: z.string().min(1, "Pick a customer"),
