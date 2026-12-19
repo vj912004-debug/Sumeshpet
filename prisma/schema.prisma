@@ -1,0 +1,384 @@
+// Sumesh Petroleum ERP + CRM — Prisma schema
+// Phase 0: platform core (company, branches, users, roles, permissions,
+// financial years, number series, audit, notifications, attachments).
+//
+// Conventions (see docs/CONVENTIONS.md):
+//  - id: cuid; createdAt/updatedAt; createdById/updatedById; companyId; branchId?
+//  - Money: Decimal(18,2). Quantity: Decimal(18,3). Never Float.
+//  - Masters are soft-deleted via isActive. Posted documents are never deleted.
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pg_trgm]
+}
+
+// ─────────────────────────────────────────────────────────────
+// Organisation
+// ─────────────────────────────────────────────────────────────
+
+model Company {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+
+  legalName  String
+  tradeName  String?
+  gstin      String   @unique
+  pan        String
+  cin        String?
+  stateCode  String // "24" = Gujarat
+  addressLine1 String
+  addressLine2 String?
+  city       String
+  state      String
+  pincode    String
+  phone      String?
+  email      String?
+  website    String?
+  logoUrl    String?
+  currency   String   @default("INR")
+  timeZone   String   @default("Asia/Kolkata")
+  /// Day-month on which the financial year starts. India: 1 April.
+  fyStartMonth Int    @default(4)
+  isActive   Boolean  @default(true)
+
+  branches       Branch[]
+  users          User[]
+  roles          Role[]
+  financialYears FinancialYear[]
+  numberSeries   NumberSeries[]
+  bankAccounts   CompanyBankAccount[]
+  auditLogs      AuditLog[]
+  notifications  Notification[]
+  attachments    Attachment[]
+}
+
+model CompanyBankAccount {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  branchId    String?
+
+  bankName      String
+  branchName    String?
+  accountName   String
+  accountNumber String
+  ifsc          String
+  isDefault     Boolean @default(false)
+  isActive      Boolean @default(true)
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+}
+
+model Branch {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+
+  /// Short code used in number series, e.g. "VAD"
+  code         String
+  name         String
+  gstin        String?
+  stateCode    String
+  addressLine1 String
+  addressLine2 String?
+  city         String
+  state        String
+  pincode      String
+  isHeadOffice Boolean @default(false)
+  isActive     Boolean @default(true)
+
+  company      Company        @relation(fields: [companyId], references: [id])
+  users        User[]         @relation("UserDefaultBranch")
+  numberSeries NumberSeries[]
+
+  @@unique([companyId, code])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Users, roles, permissions (+ Better Auth tables)
+// ─────────────────────────────────────────────────────────────
+
+model User {
+  id            String   @id @default(cuid())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  createdById   String?
+  updatedById   String?
+  companyId     String?
+  branchId      String?
+
+  // Better Auth core fields
+  name          String
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  image         String?
+
+  // ERP fields
+  phone     String?
+  roleId    String?
+  isActive  Boolean @default(true)
+  /// UI preferences: "light" | "dark" | "system"
+  theme     String  @default("system")
+  /// "comfortable" | "compact"
+  density   String  @default("comfortable")
+  lastLoginAt DateTime?
+
+  company  Company? @relation(fields: [companyId], references: [id])
+  branch   Branch?  @relation("UserDefaultBranch", fields: [branchId], references: [id])
+  role     Role?    @relation(fields: [roleId], references: [id])
+  sessions Session[]
+  accounts Account[]
+  notifications Notification[]
+
+  @@index([companyId])
+  @@map("user")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("verification")
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+
+  /// Stable key used in code, e.g. "owner", "sales", "technician"
+  key         String
+  name        String
+  description String?
+  /// System roles cannot be deleted (their permissions can be edited)
+  isSystem    Boolean @default(false)
+  isActive    Boolean @default(true)
+
+  company      Company       @relation(fields: [companyId], references: [id])
+  users        User[]
+  permissions  Permission[]
+  hiddenFields HiddenField[]
+
+  @@unique([companyId, key])
+}
+
+/// Module × action grant. Absence of a row = not allowed.
+model Permission {
+  id     String @id @default(cuid())
+  roleId String
+  /// e.g. "sell.quotation", "rent.contract", "settings.users"
+  module String
+  /// "view" | "create" | "edit" | "approve" | "cancel" | "export"
+  action String
+
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, module, action])
+}
+
+/// Field-level hiding, enforced in UI AND in API serialisation.
+model HiddenField {
+  id     String @id @default(cuid())
+  roleId String
+  /// e.g. "Item", "QuotationLine"
+  entity String
+  /// e.g. "standardCost", "marginPct"
+  field  String
+
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, entity, field])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Financial years & number series
+// ─────────────────────────────────────────────────────────────
+
+model FinancialYear {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+
+  /// e.g. "25-26"
+  code      String
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
+  isCurrent Boolean  @default(false)
+  isClosed  Boolean  @default(false)
+
+  company      Company        @relation(fields: [companyId], references: [id])
+  numberSeries NumberSeries[]
+
+  @@unique([companyId, code])
+}
+
+/// One counter per (document type, FY, branch).
+/// Pattern tokens: {PREFIX} {FY} {BRANCH} {SEQ}
+/// Default pattern "{PREFIX}/{FY}/{SEQ}" → QTN/25-26/0045
+model NumberSeries {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  branchId    String?
+
+  /// Document type code, e.g. "QTN", "PI", "SO", "TI"
+  docType   String
+  fyId      String
+  prefix    String
+  pattern   String @default("{PREFIX}/{FY}/{SEQ}")
+  padding   Int    @default(4)
+  /// Last number issued (0 = none yet)
+  lastValue Int    @default(0)
+  isActive  Boolean @default(true)
+
+  company Company       @relation(fields: [companyId], references: [id])
+  branch  Branch?       @relation(fields: [branchId], references: [id])
+  fy      FinancialYear @relation(fields: [fyId], references: [id])
+
+  @@unique([companyId, docType, fyId, branchId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Audit, notifications, attachments
+// ─────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  companyId String?
+  branchId  String?
+
+  userId    String?
+  userName  String?
+  /// "create" | "update" | "status" | "delete" | "login" | "convert" | "cancel"
+  action    String
+  entity    String
+  entityId  String
+  /// Human-readable label at time of change (e.g. doc number)
+  label     String?
+  before    Json?
+  after     Json?
+  /// Field-level diff: { field: [before, after] }
+  diff      Json?
+  ip        String?
+  userAgent String?
+
+  company Company? @relation(fields: [companyId], references: [id])
+
+  @@index([entity, entityId])
+  @@index([companyId, createdAt])
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  branchId    String?
+
+  userId   String
+  /// "info" | "attention" | "success" | "overdue"
+  kind     String  @default("info")
+  title    String
+  body     String?
+  href     String?
+  entity   String?
+  entityId String?
+  dueAt    DateTime?
+  readAt   DateTime?
+
+  company Company @relation(fields: [companyId], references: [id])
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}
+
+model Attachment {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  branchId    String?
+
+  entity      String
+  entityId    String
+  fileName    String
+  contentType String
+  sizeBytes   Int
+  /// Object key in S3/R2
+  storageKey  String
+  isActive    Boolean @default(true)
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@index([entity, entityId])
+}

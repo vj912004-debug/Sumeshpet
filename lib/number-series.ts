@@ -1,0 +1,52 @@
+export type DocNoParts = {
+  prefix: string;
+  fy: string;
+  branch?: string | null;
+  seq: number;
+  padding?: number;
+};
+
+export const DEFAULT_PATTERN = "{PREFIX}/{FY}/{SEQ}";
+
+/**
+ * Render a document number from a pattern.
+ * formatDocNo("{PREFIX}/{FY}/{SEQ}", { prefix: "QTN", fy: "25-26", seq: 45 }) → "QTN/25-26/0045"
+ */
+export function formatDocNo(pattern: string, parts: DocNoParts): string {
+  if (!Number.isInteger(parts.seq) || parts.seq < 1) {
+    throw new Error(`Sequence must be a positive integer, got ${parts.seq}`);
+  }
+  const seq = String(parts.seq).padStart(parts.padding ?? 4, "0");
+  const out = pattern
+    .replaceAll("{PREFIX}", parts.prefix)
+    .replaceAll("{FY}", parts.fy)
+    .replaceAll("{BRANCH}", parts.branch ?? "")
+    .replaceAll("{SEQ}", seq);
+  // collapse separators left behind by an empty {BRANCH}
+  return out.replace(/([/-])\1+/g, "$1").replace(/^[/-]|[/-]$/g, "");
+}
+
+/** Revision suffix: "QTN/25-26/0045" + 1 → "QTN/25-26/0045 R1" */
+export function withRevision(docNo: string, revision: number): string {
+  return revision > 0 ? `${docNo} R${revision}` : docNo;
+}
+
+/** Document types registered in Phase 0 (more are added per module). */
+export const DOC_TYPES = {
+  LEAD: { code: "LEAD", prefix: "LEAD", label: "Lead" },
+  QTN: { code: "QTN", prefix: "QTN", label: "Quotation" },
+  CPO: { code: "CPO", prefix: "CPO", label: "Customer PO" },
+  PI: { code: "PI", prefix: "PI", label: "Proforma Invoice" },
+  SO: { code: "SO", prefix: "SO", label: "Sales Order" },
+  WO: { code: "WO", prefix: "WO", label: "Work Order" },
+  PO: { code: "PO", prefix: "PO", label: "Purchase Order" },
+  GRN: { code: "GRN", prefix: "GRN", label: "Goods Receipt" },
+  TI: { code: "TI", prefix: "TI", label: "Tax Invoice" },
+  DC: { code: "DC", prefix: "DC", label: "Delivery Challan" },
+  RCPT: { code: "RCPT", prefix: "RCPT", label: "Receipt" },
+  SC: { code: "SC", prefix: "SC", label: "Service Call" },
+  RC: { code: "RC", prefix: "RC", label: "Rental Contract" },
+  AMC: { code: "AMC", prefix: "AMC", label: "AMC Contract" },
+} as const;
+
+export type DocTypeCode = keyof typeof DOC_TYPES;

@@ -1,0 +1,215 @@
+/**
+ * Demo seed — Phase 0.
+ * Creates the company, branches, FYs, number series, roles (from templates),
+ * one demo user per role, notifications and a little audit history.
+ * All people and customers are clearly fake ("Demo …").
+ *
+ * Run: npm run db:seed   (idempotent: wipes and recreates demo data)
+ */
+import { PrismaClient } from "@prisma/client";
+import { hashPassword } from "better-auth/crypto";
+import { ROLE_TEMPLATES } from "../lib/permissions";
+import { DOC_TYPES } from "../lib/number-series";
+import { fyRange } from "../lib/fy";
+import { gstinCheckChar } from "../lib/gstin";
+
+const prisma = new PrismaClient();
+const PASSWORD = "Demo@1234";
+
+/** Build a checksum-valid demo GSTIN from state + PAN. */
+const demoGstin = (state: string, pan: string, entity = "1") => {
+  const first14 = `${state}${pan}${entity}Z`;
+  return first14 + gstinCheckChar(first14);
+};
+
+const USERS: { key: string; name: string; email: string; branch: "VAD" | "MUM" }[] = [
+  { key: "owner", name: "Demo Owner", email: "owner@demo.sumesh.local", branch: "VAD" },
+  { key: "sales", name: "Demo Sales", email: "sales@demo.sumesh.local", branch: "VAD" },
+  { key: "sales", name: "Demo Sales Mumbai", email: "sales.mum@demo.sumesh.local", branch: "MUM" },
+  { key: "production", name: "Demo Production", email: "production@demo.sumesh.local", branch: "VAD" },
+  { key: "stores", name: "Demo Stores", email: "stores@demo.sumesh.local", branch: "VAD" },
+  { key: "purchase", name: "Demo Purchase", email: "purchase@demo.sumesh.local", branch: "VAD" },
+  { key: "qc", name: "Demo QC", email: "qc@demo.sumesh.local", branch: "VAD" },
+  { key: "service_manager", name: "Demo Service Manager", email: "service@demo.sumesh.local", branch: "VAD" },
+  { key: "technician", name: "Demo Technician", email: "technician@demo.sumesh.local", branch: "VAD" },
+  { key: "rental_manager", name: "Demo Rental Manager", email: "rental@demo.sumesh.local", branch: "VAD" },
+  { key: "accounts", name: "Demo Accounts", email: "accounts@demo.sumesh.local", branch: "VAD" },
+  { key: "viewer", name: "Demo Viewer", email: "viewer@demo.sumesh.local", branch: "VAD" },
+];
+
+async function wipe() {
+  // order matters (FKs)
+  await prisma.notification.deleteMany();
+  await prisma.attachment.deleteMany();
+  await prisma.auditLog.deleteMany();
+  await prisma.numberSeries.deleteMany();
+  await prisma.session.deleteMany();
+  await prisma.account.deleteMany();
+  await prisma.verification.deleteMany();
+  await prisma.user.deleteMany();
+  await prisma.permission.deleteMany();
+  await prisma.hiddenField.deleteMany();
+  await prisma.role.deleteMany();
+  await prisma.financialYear.deleteMany();
+  await prisma.companyBankAccount.deleteMany();
+  await prisma.branch.deleteMany();
+  await prisma.company.deleteMany();
+}
+
+async function main() {
+  console.log("Seeding demo data…");
+  await wipe();
+
+  const PAN = "AAKCS4821M"; // demo PAN (not real)
+  const company = await prisma.company.create({
+    data: {
+      legalName: "Sumesh Petroleum Pvt Ltd",
+      tradeName: "Sumesh Petroleum",
+      gstin: demoGstin("24", PAN),
+      pan: PAN,
+      stateCode: "24",
+      addressLine1: "Plot 000 (demo), GIDC Makarpura",
+      city: "Vadodara",
+      state: "Gujarat",
+      pincode: "390010",
+      phone: "+91 00000 00000",
+      email: "info@demo.sumesh.local",
+      website: "https://example.com",
+    },
+  });
+
+  const vad = await prisma.branch.create({
+    data: { companyId: company.id, code: "VAD", name: "Vadodara works (HO)", gstin: company.gstin, stateCode: "24", addressLine1: company.addressLine1, city: "Vadodara", state: "Gujarat", pincode: "390010", isHeadOffice: true },
+  });
+  const mum = await prisma.branch.create({
+    data: { companyId: company.id, code: "MUM", name: "Mumbai sales office", gstin: demoGstin("27", PAN), stateCode: "27", addressLine1: "Unit 0 (demo), Andheri East", city: "Mumbai", state: "Maharashtra", pincode: "400069" },
+  });
+  const branches = { VAD: vad, MUM: mum };
+
+  await prisma.companyBankAccount.createMany({
+    data: [
+      { companyId: company.id, bankName: "Demo Bank of India", branchName: "Makarpura", accountName: company.legalName, accountNumber: "000012345678", ifsc: "DEMO0000123", isDefault: true },
+      { companyId: company.id, bankName: "Sample Co-op Bank", branchName: "Alkapuri", accountName: company.legalName, accountNumber: "000098765432", ifsc: "SMPL0000456" },
+    ],
+  });
+
+  // Financial years: previous (closed) + current, derived from today's date.
+  const now = new Date();
+  const cur = fyRange(now);
+  const prevDate = new Date(`${cur.start}T00:00:00+05:30`);
+  prevDate.setDate(prevDate.getDate() - 1);
+  const prev = fyRange(prevDate);
+  const fyPrev = await prisma.financialYear.create({ data: { companyId: company.id, code: prev.code, startDate: new Date(prev.start), endDate: new Date(prev.end), isClosed: true } });
+  const fyCur = await prisma.financialYear.create({ data: { companyId: company.id, code: cur.code, startDate: new Date(cur.start), endDate: new Date(cur.end), isCurrent: true } });
+
+  // Number series per doc type per FY (company-wide; branch-specific series are optional).
+  const issued: Record<string, number> = { LEAD: 212, QTN: 145, CPO: 61, PI: 58, SO: 54, WO: 49, PO: 318, GRN: 297, TI: 402, DC: 166, RCPT: 388, SC: 133, RC: 27, AMC: 19 };
+  for (const fy of [fyPrev, fyCur]) {
+    await prisma.numberSeries.createMany({
+      data: Object.values(DOC_TYPES).map((t) => ({
+        companyId: company.id,
+        docType: t.code,
+        fyId: fy.id,
+        prefix: t.prefix,
+        pattern: "{PREFIX}/{FY}/{SEQ}",
+        padding: 4,
+        lastValue: fy.id === fyCur.id ? Math.round((issued[t.code] ?? 10) * 0.7) : (issued[t.code] ?? 10),
+      })),
+    });
+  }
+
+  // Roles from templates
+  const roles: Record<string, string> = {};
+  for (const t of ROLE_TEMPLATES) {
+    const role = await prisma.role.create({ data: { companyId: company.id, key: t.key, name: t.name, description: t.description, isSystem: true } });
+    roles[t.key] = role.id;
+    if (t.grants.length) {
+      await prisma.permission.createMany({
+        data: t.grants.map((g) => {
+          const [module, action] = g.split(":") as [string, string];
+          return { roleId: role.id, module, action };
+        }),
+        skipDuplicates: true,
+      });
+    }
+    if (t.hidden.length) {
+      await prisma.hiddenField.createMany({
+        data: t.hidden.map((h) => {
+          const [entity, field] = h.split(".") as [string, string];
+          return { roleId: role.id, entity, field };
+        }),
+      });
+    }
+  }
+
+  // Users (+ credential accounts)
+  const hash = await hashPassword(PASSWORD);
+  const userIds: Record<string, string> = {};
+  for (const u of USERS) {
+    const user = await prisma.user.create({
+      data: { name: u.name, email: u.email, emailVerified: true, companyId: company.id, branchId: branches[u.branch].id, roleId: roles[u.key]!, phone: null },
+    });
+    await prisma.account.create({ data: { userId: user.id, accountId: user.id, providerId: "credential", password: hash } });
+    userIds[u.email] = user.id;
+  }
+  const owner = userIds["owner@demo.sumesh.local"]!;
+
+  // Notifications — shape the Today view for a few roles.
+  const at = (days: number, hour: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    d.setHours(hour, 0, 0, 0);
+    return d;
+  };
+  const N = (userId: string, kind: string, title: string, body: string, href: string, dueAt: Date) => ({ companyId: company.id, userId, kind, title, body, href, dueAt });
+  const sales = userIds["sales@demo.sumesh.local"]!;
+  const rental = userIds["rental@demo.sumesh.local"]!;
+  const service = userIds["service@demo.sumesh.local"]!;
+  const accounts = userIds["accounts@demo.sumesh.local"]!;
+  await prisma.notification.createMany({
+    data: [
+      N(owner, "attention", "Approve discount on QTN/" + cur.code + "/0101", "Demo Power Utility Ltd · 9.5% on 6000 LPH double stage (limit 7.5%)", "/sell/quotations", at(0, 11)),
+      N(owner, "attention", "Credit limit override requested", "Demo EPC Contractors · SO value ₹18.4 L exceeds limit by ₹2.4 L", "/sell/sales-orders", at(0, 15)),
+      N(owner, "overdue", "Rental return overdue · SP-RF-2107", "Demo Transformers Pvt Ltd, Halol · due 2 days ago", "/rent/fleet", at(-2, 18)),
+      N(owner, "info", "Daily briefing ready", "3 orders won, ₹42.6 L collected, 11 of 14 machines on rent", "/today", at(0, 9)),
+      N(owner, "info", "AMC renewal due in 30 days", "Demo Industrial Works · 2 transformers, 4 visits/year", "/serve/amc", at(5, 10)),
+      N(sales, "attention", "Follow up: Demo Power Utility enquiry", "IndiaMART lead · 12000 LPH vehicle-mounted plant", "/sell/leads", at(0, 12)),
+      N(sales, "overdue", "Quote validity expired · QTN/" + cur.code + "/0094", "Demo Cables Ltd · send a revision?", "/sell/quotations", at(-1, 17)),
+      N(sales, "info", "Customer PO received", "Demo EPC Contractors uploaded PO for QTN/" + cur.code + "/0098", "/sell/customer-pos", at(0, 16)),
+      N(rental, "overdue", "Return overdue · SP-RF-2107", "Demo Transformers Pvt Ltd, Halol", "/rent/fleet", at(-2, 18)),
+      N(rental, "attention", "Dispatch today · SP-RF-2112 to Bharuch", "Pre-dispatch checklist pending", "/rent/contracts", at(0, 14)),
+      N(rental, "info", "Monthly rental invoices drafted", "7 contracts · review before posting", "/rent/billing", at(0, 10)),
+      N(service, "attention", "Site visit: Demo Power Utility, Bharuch", "Oil filtration · 10 MVA transformer · Demo Technician", "/serve/calls", at(0, 9)),
+      N(service, "overdue", "SLA breach risk · SC/" + cur.code + "/0129", "Response due 4 hours ago", "/serve/calls", at(-1, 13)),
+      N(accounts, "attention", "Payments due today", "4 vendor bills · ₹6.8 L (TDS 194C applies to 2)", "/money/payments", at(0, 12)),
+      N(accounts, "overdue", "Receivable overdue 90+ days", "Demo Cables Ltd · ₹8.2 L", "/money/receipts", at(-3, 10)),
+    ],
+  });
+
+  // A little audit history so the log and timelines are not empty.
+  const userName = (email: string) => USERS.find((u) => u.email === email)!.name;
+  const minus = (h: number) => new Date(Date.now() - h * 3600_000);
+  await prisma.auditLog.createMany({
+    data: [
+      { companyId: company.id, userId: owner, userName: "Demo Owner", action: "create", entity: "Company", entityId: company.id, label: company.legalName, after: { legalName: company.legalName }, diff: { legalName: [null, company.legalName] }, createdAt: minus(240) },
+      ...USERS.filter((u) => u.key !== "owner").map((u, i) => ({
+        companyId: company.id, userId: owner, userName: "Demo Owner", action: "create", entity: "User", entityId: userIds[u.email]!, label: u.name,
+        after: { name: u.name, email: u.email }, diff: { name: [null, u.name], email: [null, u.email] }, createdAt: minus(200 - i * 5),
+      })),
+      { companyId: company.id, userId: owner, userName: "Demo Owner", action: "update", entity: "NumberSeries", entityId: "seed", label: "TI series", diff: { padding: [3, 4] }, createdAt: minus(30) },
+      { companyId: company.id, userId: sales, userName: userName("sales@demo.sumesh.local"), action: "login", entity: "User", entityId: sales, label: "Demo Sales", ip: "10.0.0.24", createdAt: minus(3) },
+    ],
+  });
+
+  console.log(`✔ Company ${company.legalName} (${company.gstin})`);
+  console.log(`✔ FY ${fyPrev.code} (closed), FY ${fyCur.code} (current)`);
+  console.log(`✔ ${ROLE_TEMPLATES.length} roles, ${USERS.length} users — password for all: ${PASSWORD}`);
+  console.log("  Sign in as owner@demo.sumesh.local");
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(() => prisma.$disconnect());

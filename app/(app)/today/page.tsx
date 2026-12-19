@@ -1,0 +1,148 @@
+import Link from "next/link";
+import type { Metadata } from "next";
+import { AlarmClock, ArrowRight, CalendarCheck2, CheckCircle2, Clock, FileCheck2, Truck, Wrench } from "lucide-react";
+import { requireUser } from "@/server/session";
+import { prisma } from "@/server/db";
+import { getWorkingContext } from "@/server/context";
+import { can, OWNER_ROLE } from "@/lib/permissions";
+import { formatDate, formatDateTime, formatINRCompact, istDateParts } from "@/lib/format";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { StatTile } from "@/components/ui/stat-tile";
+import { Badge } from "@/components/ui/badge";
+import { Timeline } from "@/components/ui/timeline";
+import { EmptyState } from "@/components/ui/empty-state";
+import { cn } from "@/lib/utils";
+
+export const metadata: Metadata = { title: "Today" };
+
+function greeting() {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Kolkata" }).format(new Date()));
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+
+const KIND_ICON = { overdue: AlarmClock, attention: Clock, success: CheckCircle2, info: CalendarCheck2 } as const;
+
+export default async function TodayPage() {
+  const user = await requireUser();
+  const ctx = await getWorkingContext(user);
+  const [tasks, activity] = await Promise.all([
+    prisma.notification.findMany({ where: { userId: user.id, readAt: null }, orderBy: [{ dueAt: "asc" }], take: 12 }),
+    prisma.auditLog.findMany({ where: { companyId: user.companyId }, orderBy: { createdAt: "desc" }, take: 8 }),
+  ]);
+  const now = new Date();
+  const today = istDateParts(now);
+  const isToday = (d: Date | null) => {
+    if (!d) return true;
+    const p = istDateParts(d);
+    return p.year === today.year && p.month === today.month && p.day === today.day;
+  };
+  const overdue = tasks.filter((t) => t.dueAt && t.dueAt < now && !isToday(t.dueAt));
+  const dueToday = tasks.filter((t) => isToday(t.dueAt));
+  const later = tasks.filter((t) => t.dueAt && t.dueAt > now && !isToday(t.dueAt));
+  const isOwner = user.roleKey === OWNER_ROLE;
+
+  const desks = [
+    { module: "sell.quotation", icon: FileCheck2, title: "Quotes awaiting approval", phase: 1 },
+    { module: "rent.fleet", icon: Truck, title: "Rental returns due", phase: 2 },
+    { module: "serve.call", icon: Wrench, title: "Service visits today", phase: 2 },
+  ].filter((d) => can(user.permissions, d.module));
+
+  return (
+    <div className="mx-auto w-full max-w-6xl">
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="font-mono text-xs text-subtle">{formatDate(now)} · {ctx.branch?.name} · FY {ctx.fy?.code}</p>
+          <h1 className="mt-1 text-xl font-semibold tracking-tight">{greeting()}, {user.name.split(" ")[0]}.</h1>
+          <p className="text-sm text-muted">
+            {dueToday.length + overdue.length === 0 ? "Nothing urgent on your desk." : <>You have <b className="text-foreground">{dueToday.length}</b> item{dueToday.length === 1 ? "" : "s"} due today{overdue.length > 0 && <> and <b className="text-danger">{overdue.length} overdue</b></>}.</>}
+          </p>
+        </div>
+        <Badge tone="ink">{user.roleName}</Badge>
+      </div>
+
+      {isOwner && (
+        <section aria-label="Owner cockpit preview" className="mb-5">
+          <div className="mb-2 flex items-center gap-2">
+            <h2 className="text-sm font-semibold">Cockpit</h2>
+            <Badge tone="attention">Sample figures · live from Phase 4</Badge>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <StatTile label="Order book" value={formatINRCompact(48600000)} delta={8.4} trend={[31, 34, 33, 38, 41, 44, 48.6]} />
+            <StatTile label="Receivables > 60 days" value={formatINRCompact(3240000)} delta={-3.1} tone="danger" trend={[4.1, 3.9, 3.7, 3.6, 3.5, 3.3, 3.24]} />
+            <StatTile label="Fleet on rent" value="11 / 14" deltaLabel="machines" tone="attention" trend={[7, 8, 9, 9, 10, 12, 11]} />
+            <StatTile label="Open service calls" value="6" tone="success" trend={[9, 8, 8, 7, 7, 6, 6]} />
+          </div>
+        </section>
+      )}
+
+      <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
+        <Card>
+          <CardHeader>
+            <CardTitle>My day</CardTitle>
+            <span className="font-mono text-xs text-subtle">{tasks.length} open</span>
+          </CardHeader>
+          <CardContent className="p-0">
+            {tasks.length === 0 ? (
+              <div className="p-4">
+                <EmptyState icon={CheckCircle2} title="All clear" description="Approvals, follow-ups, dispatches, returns and visits assigned to you will appear here as they fall due." />
+              </div>
+            ) : (
+              [["Overdue", overdue], ["Due today", dueToday], ["Coming up", later]].map(([label, list]) =>
+                (list as typeof tasks).length === 0 ? null : (
+                  <div key={label as string}>
+                    <p className={cn("border-b border-border bg-surface-2 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wider", label === "Overdue" ? "text-danger" : "text-subtle")}>{label as string}</p>
+                    <ul>
+                      {(list as typeof tasks).map((t) => {
+                        const Icon = KIND_ICON[t.kind as keyof typeof KIND_ICON] ?? CalendarCheck2;
+                        return (
+                          <li key={t.id} className="border-b border-border last:border-0">
+                            <Link href={t.href ?? "#"} className="group flex items-center gap-3 px-4 py-2.5 hover:bg-surface-2">
+                              <Icon className={cn("size-4 shrink-0", t.kind === "overdue" ? "text-danger" : t.kind === "attention" ? "text-accent-text" : t.kind === "success" ? "text-success" : "text-info")} />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm">{t.title}</span>
+                                {t.body && <span className="block truncate text-xs text-muted">{t.body}</span>}
+                              </span>
+                              <span className="font-mono text-xs text-subtle">{t.dueAt ? formatDateTime(t.dueAt) : ""}</span>
+                              <ArrowRight className="size-3.5 text-subtle opacity-0 transition-opacity group-hover:opacity-100" />
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ),
+              )
+            )}
+          </CardContent>
+        </Card>
+
+        <div className="flex flex-col gap-5">
+          {desks.length > 0 && (
+            <Card>
+              <CardHeader><CardTitle>Your desk</CardTitle></CardHeader>
+              <CardContent className="space-y-2">
+                {desks.map((d) => (
+                  <div key={d.module} className="flex items-center gap-3 rounded-md border border-dashed border-border-strong px-3 py-2">
+                    <d.icon className="size-4 text-muted" />
+                    <span className="flex-1 text-sm">{d.title}</span>
+                    <span className="text-[11px] text-subtle">Phase {d.phase}</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+          <Card>
+            <CardHeader><CardTitle>Recent activity</CardTitle></CardHeader>
+            <CardContent>
+              {activity.length === 0 ? (
+                <p className="text-sm text-muted">No activity yet.</p>
+              ) : (
+                <Timeline events={activity.map((a) => ({ id: a.id, at: a.createdAt, who: a.userName ?? "System", what: `${a.action === "login" ? "signed in" : `${a.action}d ${a.entity}`}${a.label && a.action !== "login" ? ` · ${a.label}` : ""}`, tone: a.action === "create" ? "success" : a.action === "cancel" ? "danger" : "neutral" }))} />
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

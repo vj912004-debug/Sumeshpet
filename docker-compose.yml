@@ -1,0 +1,48 @@
+# Local / VPS deployment: app + worker + Postgres 16.
+#   cp .env.example .env   (set BETTER_AUTH_SECRET)
+#   docker compose up -d --build
+#   docker compose run --rm seed     # optional demo data
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sumesh
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sumesh}
+      POSTGRES_DB: sumesh_erp
+      TZ: Asia/Kolkata
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sumesh -d sumesh_erp"]
+      interval: 5s
+      retries: 10
+
+  app:
+    build: { context: ., target: app }
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://sumesh:${POSTGRES_PASSWORD:-sumesh}@db:5432/sumesh_erp?schema=public
+    ports: ["3000:3000"]
+
+  worker:
+    build: { context: ., target: worker }
+    restart: unless-stopped
+    depends_on: { app: { condition: service_started } }
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://sumesh:${POSTGRES_PASSWORD:-sumesh}@db:5432/sumesh_erp?schema=public
+
+  seed:
+    build: { context: ., target: worker }
+    profiles: ["tools"]
+    depends_on: { db: { condition: service_healthy } }
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://sumesh:${POSTGRES_PASSWORD:-sumesh}@db:5432/sumesh_erp?schema=public
+    command: ["sh", "-c", "npx prisma migrate deploy && npm run db:seed"]
+
+volumes:
+  pgdata:

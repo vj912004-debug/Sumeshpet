@@ -1,0 +1,124 @@
+/**
+ * Navigation & module registry. One source of truth for the left rail,
+ * the command palette and the permission matrix.
+ * `phase` = the build phase where the screen goes live; earlier phases show a
+ * smart empty state explaining what is coming.
+ */
+export type NavItem = {
+  module: string; // permission module key
+  label: string;
+  href: string;
+  phase: number;
+  keywords?: string[];
+};
+
+export type NavGroup = {
+  key: string;
+  label: string;
+  icon: string; // lucide icon name, resolved in components/shell/icons.tsx
+  items: NavItem[];
+};
+
+export const NAV: NavGroup[] = [
+  {
+    key: "home", label: "Today", icon: "Sun",
+    items: [{ module: "home", label: "Today", href: "/today", phase: 0, keywords: ["home", "dashboard", "tasks"] }],
+  },
+  {
+    key: "sell", label: "Sell", icon: "Handshake",
+    items: [
+      { module: "sell.lead", label: "Leads", href: "/sell/leads", phase: 1, keywords: ["enquiry", "indiamart", "crm"] },
+      { module: "sell.quotation", label: "Quotations", href: "/sell/quotations", phase: 1, keywords: ["quote", "qtn"] },
+      { module: "sell.customer-po", label: "Customer POs", href: "/sell/customer-pos", phase: 1 },
+      { module: "sell.proforma", label: "Proforma invoices", href: "/sell/proforma", phase: 1, keywords: ["pi"] },
+      { module: "sell.sales-order", label: "Sales orders", href: "/sell/sales-orders", phase: 1, keywords: ["so"] },
+      { module: "master.customer", label: "Customers", href: "/sell/customers", phase: 1, keywords: ["party", "gstin"] },
+    ],
+  },
+  {
+    key: "make", label: "Make", icon: "Factory",
+    items: [
+      { module: "make.work-order", label: "Work orders", href: "/make/work-orders", phase: 3, keywords: ["wo", "production"] },
+      { module: "make.bom", label: "BOMs", href: "/make/boms", phase: 3 },
+      { module: "make.mrp", label: "MRP / shortages", href: "/make/mrp", phase: 3 },
+      { module: "make.job-card", label: "Job cards", href: "/make/job-cards", phase: 3 },
+      { module: "make.qc", label: "Quality & test certs", href: "/make/qc", phase: 3 },
+    ],
+  },
+  {
+    key: "buy", label: "Buy", icon: "ShoppingCart",
+    items: [
+      { module: "buy.indent", label: "Indents", href: "/buy/indents", phase: 3 },
+      { module: "buy.po", label: "Purchase orders", href: "/buy/purchase-orders", phase: 3, keywords: ["po", "vendor"] },
+      { module: "buy.grn", label: "GRN", href: "/buy/grn", phase: 3, keywords: ["inward", "receipt"] },
+      { module: "buy.bill", label: "Purchase bills", href: "/buy/bills", phase: 3 },
+      { module: "buy.stock", label: "Stock", href: "/buy/stock", phase: 3, keywords: ["inventory", "store"] },
+      { module: "master.item", label: "Items", href: "/buy/items", phase: 1, keywords: ["product", "hsn"] },
+      { module: "master.vendor", label: "Vendors", href: "/buy/vendors", phase: 1, keywords: ["supplier"] },
+    ],
+  },
+  {
+    key: "serve", label: "Serve", icon: "Wrench",
+    items: [
+      { module: "serve.call", label: "Service calls", href: "/serve/calls", phase: 2, keywords: ["complaint", "ticket"] },
+      { module: "serve.schedule", label: "Technician schedule", href: "/serve/schedule", phase: 2 },
+      { module: "serve.site-report", label: "Site reports", href: "/serve/site-reports", phase: 2 },
+      { module: "serve.lab", label: "Oil lab reports", href: "/serve/lab", phase: 2, keywords: ["bdv", "ppm"] },
+      { module: "serve.amc", label: "AMC contracts", href: "/serve/amc", phase: 2 },
+    ],
+  },
+  {
+    key: "rent", label: "Rent", icon: "Truck",
+    items: [
+      { module: "rent.fleet", label: "Fleet board", href: "/rent/fleet", phase: 2, keywords: ["machines", "availability"] },
+      { module: "rent.booking", label: "Bookings timeline", href: "/rent/timeline", phase: 2, keywords: ["gantt"] },
+      { module: "rent.contract", label: "Rental contracts", href: "/rent/contracts", phase: 2 },
+      { module: "rent.billing", label: "Rental invoicing", href: "/rent/billing", phase: 2 },
+    ],
+  },
+  {
+    key: "money", label: "Money", icon: "IndianRupee",
+    items: [
+      { module: "money.invoice", label: "Tax invoices", href: "/money/invoices", phase: 3, keywords: ["ti", "e-invoice"] },
+      { module: "money.receipt", label: "Receipts", href: "/money/receipts", phase: 3 },
+      { module: "money.payment", label: "Payments", href: "/money/payments", phase: 3 },
+      { module: "money.ledger", label: "Ledgers & journals", href: "/money/ledgers", phase: 3 },
+      { module: "money.bank", label: "Bank reconciliation", href: "/money/bank", phase: 3 },
+      { module: "money.gst", label: "GST reports", href: "/money/gst", phase: 3, keywords: ["gstr"] },
+    ],
+  },
+  {
+    key: "people", label: "People", icon: "Users",
+    items: [
+      { module: "people.employee", label: "Employees", href: "/people/employees", phase: 4 },
+      { module: "people.attendance", label: "Attendance & leave", href: "/people/attendance", phase: 4 },
+      { module: "people.payroll", label: "Payroll", href: "/people/payroll", phase: 4 },
+    ],
+  },
+  {
+    key: "insights", label: "Insights", icon: "Gauge",
+    items: [
+      { module: "insights.cockpit", label: "Owner cockpit", href: "/insights/cockpit", phase: 4 },
+      { module: "insights.reports", label: "Reports", href: "/insights/reports", phase: 4 },
+    ],
+  },
+  {
+    key: "settings", label: "Settings", icon: "Settings",
+    items: [
+      { module: "settings.company", label: "Company & branches", href: "/settings/company", phase: 0 },
+      { module: "settings.users", label: "Users", href: "/settings/users", phase: 0 },
+      { module: "settings.roles", label: "Roles & permissions", href: "/settings/roles", phase: 0 },
+      { module: "settings.number-series", label: "Number series", href: "/settings/number-series", phase: 0 },
+      { module: "settings.audit", label: "Audit log", href: "/settings/audit", phase: 0 },
+      { module: "home", label: "Design system", href: "/design", phase: 0, keywords: ["components", "storybook"] },
+    ],
+  },
+];
+
+export const ALL_NAV_ITEMS: NavItem[] = NAV.flatMap((g) => g.items);
+
+export function findNavItem(pathname: string): NavItem | undefined {
+  return ALL_NAV_ITEMS.filter((i) => pathname === i.href || pathname.startsWith(i.href + "/")).sort(
+    (a, b) => b.href.length - a.href.length,
+  )[0];
+}
