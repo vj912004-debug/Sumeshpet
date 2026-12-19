@@ -16,6 +16,7 @@ import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { markNotificationsRead, savePreferences, setWorkingContext } from "@/server/actions/preferences";
 import { NEW_MENU } from "./new-menu";
+import { CURRENT_PHASE } from "@/lib/nav";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { useUi } from "./ui-store";
 import { usePermissions } from "./permissions-context";
@@ -112,7 +113,7 @@ export function TopBar({ user, branches, fys, branchId, fyId, notifications, due
             {NEW_MENU.filter((n) => can(n.module, "create")).map((n) => (
               <DropdownMenuItem key={n.label} onSelect={() => router.push(n.href)}>
                 {n.label}
-                {n.phase > 0 && <span className="ml-auto text-[11px] text-subtle">Phase {n.phase}</span>}
+                {n.phase > CURRENT_PHASE && <span className="ml-auto text-[11px] text-subtle">Phase {n.phase}</span>}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>

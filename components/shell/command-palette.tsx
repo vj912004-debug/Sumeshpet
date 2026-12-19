@@ -5,7 +5,7 @@ import { useTheme } from "next-themes";
 import { Command } from "cmdk";
 import { Dialog as D } from "radix-ui";
 import { ArrowRight, CornerDownLeft, FilePlus2, Moon, Rows3, Search, Sparkles, Sun } from "lucide-react";
-import { NAV } from "@/lib/nav";
+import { CURRENT_PHASE, NAV } from "@/lib/nav";
 import { globalSearch, type SearchHit } from "@/server/actions/search";
 import { savePreferences } from "@/server/actions/preferences";
 import { Kbd } from "@/components/ui/misc";
@@ -100,7 +100,7 @@ export function CommandPalette() {
                 {NEW_MENU.filter((n) => can(n.module, "create")).map((n) => (
                   <Command.Item key={n.label} value={`new ${n.label} ${n.keywords ?? ""}`} onSelect={() => run(() => router.push(n.href))} className={itemClass}>
                     <FilePlus2 /> New {n.label.toLowerCase()}
-                    {n.phase > 0 && <span className="ml-auto text-[11px] text-subtle">Phase {n.phase}</span>}
+                    {n.phase > CURRENT_PHASE && <span className="ml-auto text-[11px] text-subtle">Phase {n.phase}</span>}
                   </Command.Item>
                 ))}
               </Command.Group>

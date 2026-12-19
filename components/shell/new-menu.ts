@@ -2,9 +2,11 @@
 export type NewMenuItem = { label: string; module: string; href: string; phase: number; keywords?: string };
 
 export const NEW_MENU: NewMenuItem[] = [
-  { label: "Lead", module: "sell.lead", href: "/sell/leads", phase: 1, keywords: "enquiry" },
-  { label: "Quotation", module: "sell.quotation", href: "/sell/quotations", phase: 1, keywords: "quote qtn" },
-  { label: "Rental quote", module: "sell.quotation", href: "/sell/quotations", phase: 1, keywords: "rent" },
+  { label: "Lead", module: "sell.lead", href: "/sell/leads?new=1", phase: 1, keywords: "enquiry indiamart" },
+  { label: "Quotation", module: "sell.quotation", href: "/sell/quotations/new", phase: 1, keywords: "quote qtn offer machine" },
+  { label: "Customer", module: "master.customer", href: "/sell/customers?new=1", phase: 1, keywords: "party gstin" },
+  { label: "Item", module: "master.item", href: "/buy/items?new=1", phase: 1, keywords: "product spare hsn" },
+  { label: "Vendor", module: "master.vendor", href: "/buy/vendors?new=1", phase: 1, keywords: "supplier" },
   { label: "Service call", module: "serve.call", href: "/serve/calls", phase: 2, keywords: "complaint ticket" },
   { label: "Rental booking", module: "rent.booking", href: "/rent/timeline", phase: 2 },
   { label: "Purchase order", module: "buy.po", href: "/buy/purchase-orders", phase: 3, keywords: "po" },

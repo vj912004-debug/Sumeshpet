@@ -55,14 +55,14 @@ const viewOnly = (prefix: string) => all(prefix, ["view"]);
 const work = (prefix: string) => all(prefix, ["view", "create", "edit", "export"]);
 
 /** Cost & margin are hidden from roles that sell or deliver. */
-const COST_FIELDS = ["Item.standardCost", "Item.lastPurchaseRate", "QuotationLine.unitCost", "QuotationLine.marginPct", "SalesOrder.estimatedMargin"];
+const COST_FIELDS = ["Item.standardCost", "Item.lastPurchaseRate", "SalesDocLine.unitCost", "SalesDocLine.marginPct", "SalesDoc.estimatedMargin"];
 
 export const ROLE_TEMPLATES: RoleTemplate[] = [
   { key: "owner", name: "Owner / Admin", description: "Full access to everything, including approvals and settings.", grants: [], hidden: [] },
   { key: "sales", name: "Sales", description: "Leads, quotes, customer POs, PIs and sales orders.", grants: [...work("sell"), ...work("master.customer"), ...viewOnly("master.item"), ...viewOnly("rent.fleet"), ...viewOnly("insights.reports")], hidden: COST_FIELDS },
   { key: "production", name: "Production", description: "Work orders, BOMs, job cards and MRP.", grants: [...work("make"), ...viewOnly("sell.sales-order"), ...viewOnly("buy.stock"), ...viewOnly("master.item")], hidden: [] },
-  { key: "stores", name: "Stores", description: "GRN, stock, material issue and gate passes.", grants: [...work("buy.grn"), ...work("buy.stock"), ...viewOnly("buy.po"), ...viewOnly("master.item")], hidden: ["QuotationLine.marginPct", "SalesOrder.estimatedMargin"] },
-  { key: "purchase", name: "Purchase", description: "Indents, RFQs, purchase orders and vendors.", grants: [...work("buy"), ...work("master.vendor"), ...work("master.item"), ...viewOnly("make.mrp")], hidden: ["QuotationLine.marginPct", "SalesOrder.estimatedMargin"] },
+  { key: "stores", name: "Stores", description: "GRN, stock, material issue and gate passes.", grants: [...work("buy.grn"), ...work("buy.stock"), ...viewOnly("buy.po"), ...viewOnly("master.item")], hidden: ["SalesDocLine.marginPct", "SalesDoc.estimatedMargin"] },
+  { key: "purchase", name: "Purchase", description: "Indents, RFQs, purchase orders and vendors.", grants: [...work("buy"), ...work("master.vendor"), ...work("master.item"), ...viewOnly("make.mrp")], hidden: ["SalesDocLine.marginPct", "SalesDoc.estimatedMargin"] },
   { key: "qc", name: "QC", description: "Incoming, in-process and final inspection, test certificates.", grants: [...work("make.qc"), ...viewOnly("buy.grn"), ...viewOnly("make.work-order")], hidden: COST_FIELDS },
   { key: "service_manager", name: "Service manager", description: "Service calls, technician scheduling, AMC and lab reports.", grants: [...all("serve"), ...viewOnly("master.customer"), ...viewOnly("rent.fleet")], hidden: COST_FIELDS },
   { key: "technician", name: "Technician", description: "Assigned jobs, site reports, readings and expense claims (PWA).", grants: [...all("serve.site-report", ["view", "create", "edit"]), ...viewOnly("serve.call"), ...viewOnly("serve.schedule")], hidden: COST_FIELDS },

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Construction, FileSpreadsheet } from "lucide-react";
-import { findNavItem, NAV } from "@/lib/nav";
+import { CURRENT_PHASE, findNavItem, NAV } from "@/lib/nav";
 import { requirePagePermission } from "@/server/session";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,7 @@ export default async function ComingSoon({ params }: { params: Promise<{ slug: s
   const { slug } = await params;
   const path = "/" + slug.join("/");
   const item = findNavItem(path);
-  if (!item || item.phase === 0) notFound();
+  if (!item || item.phase <= CURRENT_PHASE) notFound();
   await requirePagePermission(item.module, "view");
   const group = NAV.find((g) => g.items.includes(item));
   return (

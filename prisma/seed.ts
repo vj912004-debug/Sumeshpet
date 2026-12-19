@@ -1,5 +1,5 @@
 /**
- * Demo seed — Phase 0.
+ * Demo seed — Phase 0 platform data; Phase 1 sell data comes from ./seed-sell.ts.
  * Creates the company, branches, FYs, number series, roles (from templates),
  * one demo user per role, notifications and a little audit history.
  * All people and customers are clearly fake ("Demo …").
@@ -12,6 +12,7 @@ import { ROLE_TEMPLATES } from "../lib/permissions";
 import { DOC_TYPES } from "../lib/number-series";
 import { fyRange } from "../lib/fy";
 import { gstinCheckChar } from "../lib/gstin";
+import { seedSell } from "./seed-sell";
 
 const prisma = new PrismaClient();
 const PASSWORD = "Demo@1234";
@@ -38,6 +39,27 @@ const USERS: { key: string; name: string; email: string; branch: "VAD" | "MUM" }
 ];
 
 async function wipe() {
+  // Phase 1 tables first (they reference customers, items and users)
+  await prisma.approvalRequest.deleteMany();
+  await prisma.approvalRule.deleteMany();
+  await prisma.documentLink.deleteMany();
+  await prisma.paymentMilestone.deleteMany();
+  await prisma.salesDocLine.deleteMany();
+  await prisma.salesDoc.deleteMany();
+  await prisma.leadActivity.deleteMany();
+  await prisma.lead.deleteMany();
+  await prisma.customerContact.deleteMany();
+  await prisma.customerAddress.deleteMany();
+  await prisma.customer.deleteMany();
+  await prisma.vendorContact.deleteMany();
+  await prisma.vendor.deleteMany();
+  await prisma.itemPrice.deleteMany();
+  await prisma.item.deleteMany();
+  await prisma.priceList.deleteMany();
+  await prisma.termsTemplate.deleteMany();
+  await prisma.location.deleteMany();
+  await prisma.taxRate.deleteMany();
+  await prisma.uom.deleteMany();
   // order matters (FKs)
   await prisma.notification.deleteMany();
   await prisma.attachment.deleteMany();
@@ -168,14 +190,9 @@ async function main() {
   const accounts = userIds["accounts@demo.sumesh.local"]!;
   await prisma.notification.createMany({
     data: [
-      N(owner, "attention", "Approve discount on QTN/" + cur.code + "/0101", "Demo Power Utility Ltd · 9.5% on 6000 LPH double stage (limit 7.5%)", "/sell/quotations", at(0, 11)),
-      N(owner, "attention", "Credit limit override requested", "Demo EPC Contractors · SO value ₹18.4 L exceeds limit by ₹2.4 L", "/sell/sales-orders", at(0, 15)),
       N(owner, "overdue", "Rental return overdue · SP-RF-2107", "Demo Transformers Pvt Ltd, Halol · due 2 days ago", "/rent/fleet", at(-2, 18)),
       N(owner, "info", "Daily briefing ready", "3 orders won, ₹42.6 L collected, 11 of 14 machines on rent", "/today", at(0, 9)),
       N(owner, "info", "AMC renewal due in 30 days", "Demo Industrial Works · 2 transformers, 4 visits/year", "/serve/amc", at(5, 10)),
-      N(sales, "attention", "Follow up: Demo Power Utility enquiry", "IndiaMART lead · 12000 LPH vehicle-mounted plant", "/sell/leads", at(0, 12)),
-      N(sales, "overdue", "Quote validity expired · QTN/" + cur.code + "/0094", "Demo Cables Ltd · send a revision?", "/sell/quotations", at(-1, 17)),
-      N(sales, "info", "Customer PO received", "Demo EPC Contractors uploaded PO for QTN/" + cur.code + "/0098", "/sell/customer-pos", at(0, 16)),
       N(rental, "overdue", "Return overdue · SP-RF-2107", "Demo Transformers Pvt Ltd, Halol", "/rent/fleet", at(-2, 18)),
       N(rental, "attention", "Dispatch today · SP-RF-2112 to Bharuch", "Pre-dispatch checklist pending", "/rent/contracts", at(0, 14)),
       N(rental, "info", "Monthly rental invoices drafted", "7 contracts · review before posting", "/rent/billing", at(0, 10)),
@@ -200,6 +217,10 @@ async function main() {
       { companyId: company.id, userId: sales, userName: userName("sales@demo.sumesh.local"), action: "login", entity: "User", entityId: sales, label: "Demo Sales", ip: "10.0.0.24", createdAt: minus(3) },
     ],
   });
+
+  // Phase 1: masters, leads and sales documents (through the real services)
+  const byEmail = (e: string) => ({ id: userIds[e]!, name: userName(e) });
+  await seedSell(prisma, { company, fyId: fyCur.id, branchId: vad.id, users: { owner: byEmail("owner@demo.sumesh.local"), sales: byEmail("sales@demo.sumesh.local") } });
 
   console.log(`✔ Company ${company.legalName} (${company.gstin})`);
   console.log(`✔ FY ${fyPrev.code} (closed), FY ${fyCur.code} (current)`);

@@ -1,4 +1,3 @@
-import "server-only";
 import { headers } from "next/headers";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
@@ -8,7 +7,7 @@ type AuditInput = {
   companyId: string;
   branchId?: string | null;
   user: { id: string; name: string } | null;
-  action: "create" | "update" | "status" | "delete" | "convert" | "cancel";
+  action: "create" | "update" | "status" | "delete" | "convert" | "cancel" | "approve" | "reject" | "attach" | "detach" | "import" | "print" | "send";
   entity: string;
   entityId: string;
   label?: string;

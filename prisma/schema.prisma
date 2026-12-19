@@ -382,3 +382,538 @@ model Attachment {
 
   @@index([entity, entityId])
 }
+
+// ═════════════════════════════════════════════════════════════
+// Phase 1 — Masters
+// (companyId is a plain indexed column on business tables; the app is
+//  single-company per database but multi-company ready)
+// ═════════════════════════════════════════════════════════════
+
+model Uom {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+
+  code     String // NOS, SET, KG, LTR, MTR, HRS, DAY, MONTH
+  name     String
+  decimals Int     @default(0)
+  isActive Boolean @default(true)
+
+  items Item[]
+
+  @@unique([companyId, code])
+}
+
+model TaxRate {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+
+  name     String // "GST 18%"
+  ratePct  Decimal @db.Decimal(5, 2)
+  isActive Boolean @default(true)
+
+  items Item[]
+
+  @@unique([companyId, name])
+}
+
+model Location {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  branchId    String?
+
+  code          String
+  name          String
+  /// STORE | FG | RENTAL_YARD | SITE_KIT | WIP
+  kind          String  @default("STORE")
+  allowNegative Boolean @default(false)
+  isActive      Boolean @default(true)
+
+  @@unique([companyId, code])
+}
+
+model Item {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+
+  code        String
+  name        String
+  description String?
+  /// RAW | BOUGHT_OUT | CONSUMABLE | FINISHED | SPARE | SERVICE | RENTAL | OPTION
+  type        String
+  hsnSac      String
+  taxRateId   String
+  uomId       String
+  reorderLevel     Decimal? @db.Decimal(18, 3)
+  standardCost     Decimal  @default(0) @db.Decimal(18, 2)
+  lastPurchaseRate Decimal? @db.Decimal(18, 2)
+  /// Base selling price (used when no price-list rate exists)
+  salePrice        Decimal  @default(0) @db.Decimal(18, 2)
+  /// Lowest rate sales may quote without approval (0 = no floor)
+  floorPrice       Decimal  @default(0) @db.Decimal(18, 2)
+
+  // Machine specification (filtration plants)
+  capacityLph Int?
+  stages      Int?
+  /// TROLLEY | SKID | VEHICLE
+  mounting    String?
+  /// For OPTION items: AUTOMATION | ADDON
+  optionGroup String?
+  /// Base model selectable in the machine configurator
+  isConfigurable Boolean @default(false)
+  specs          Json?
+  isActive       Boolean @default(true)
+
+  taxRate TaxRate     @relation(fields: [taxRateId], references: [id])
+  uom     Uom         @relation(fields: [uomId], references: [id])
+  prices  ItemPrice[]
+  lines   SalesDocLine[]
+
+  @@unique([companyId, code])
+  @@index([companyId, type])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Item_name_trgm")
+  @@index([code(ops: raw("gin_trgm_ops"))], type: Gin, map: "Item_code_trgm")
+}
+
+model PriceList {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+
+  name      String
+  /// SALE (rental rate cards arrive in Phase 2)
+  kind      String  @default("SALE")
+  isDefault Boolean @default(false)
+  isActive  Boolean @default(true)
+
+  prices    ItemPrice[]
+  customers Customer[]
+
+  @@unique([companyId, name])
+}
+
+model ItemPrice {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  priceListId String
+  itemId      String
+  rate        Decimal  @db.Decimal(18, 2)
+
+  priceList PriceList @relation(fields: [priceListId], references: [id], onDelete: Cascade)
+  item      Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([priceListId, itemId])
+}
+
+model TermsTemplate {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+
+  name      String
+  /// PAYMENT | DELIVERY | WARRANTY | RENTAL | AMC | GENERAL
+  kind      String
+  body      String
+  /// Comma-separated doc types it applies to, e.g. "QTN,PI,SO"
+  docTypes  String  @default("QTN,PI,SO")
+  isDefault Boolean @default(false)
+  isActive  Boolean @default(true)
+}
+
+model Customer {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+
+  code    String
+  name    String
+  /// UTILITY | OEM | EPC | INDUSTRIAL | DEALER | OTHER
+  type    String  @default("INDUSTRIAL")
+  pan     String?
+  phone   String?
+  email   String?
+  website String?
+  paymentTermsDays Int     @default(30)
+  creditLimit      Decimal @default(0) @db.Decimal(18, 2)
+  /// Opening receivable (e.g. migrated from STERP) until accounts go live
+  openingBalance   Decimal @default(0) @db.Decimal(18, 2)
+  priceListId   String?
+  salespersonId String?
+  notes         String?
+  isActive      Boolean  @default(true)
+
+  priceList PriceList?        @relation(fields: [priceListId], references: [id])
+  addresses CustomerAddress[]
+  contacts  CustomerContact[]
+  docs      SalesDoc[]
+  leads     Lead[]
+
+  @@unique([companyId, code])
+  @@index([companyId, name])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Customer_name_trgm")
+}
+
+/// Billing and site addresses. Each billing address carries its own GSTIN,
+/// which is how one customer holds several GSTINs (one per state).
+model CustomerAddress {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  customerId String
+
+  label     String // "Head office", "Bharuch substation"
+  /// BILLING | SITE | BOTH
+  kind      String  @default("BOTH")
+  gstin     String?
+  line1     String
+  line2     String?
+  city      String
+  state     String
+  stateCode String
+  pincode   String
+  isDefaultBilling  Boolean @default(false)
+  isDefaultShipping Boolean @default(false)
+  isActive  Boolean @default(true)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([gstin])
+}
+
+model CustomerContact {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  customerId  String
+
+  name        String
+  designation String?
+  phone       String?
+  email       String?
+  isPrimary   Boolean @default(false)
+  isActive    Boolean @default(true)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+}
+
+model Vendor {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+
+  code    String
+  name    String
+  gstin   String?
+  pan     String?
+  line1   String?
+  city    String?
+  state   String?
+  stateCode String?
+  pincode String?
+  phone   String?
+  email   String?
+  /// e.g. 194C, 194Q, 194J
+  tdsSection       String?
+  paymentTermsDays Int     @default(30)
+  /// 1–5
+  rating           Int?
+  itemsSupplied    String?
+  isActive         Boolean @default(true)
+
+  contacts VendorContact[]
+
+  @@unique([companyId, code])
+  @@index([companyId, name])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Vendor_name_trgm")
+}
+
+model VendorContact {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  vendorId  String
+  name      String
+  phone     String?
+  email     String?
+  isPrimary Boolean  @default(false)
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+}
+
+// ═════════════════════════════════════════════════════════════
+// Phase 1 — Sell
+// ═════════════════════════════════════════════════════════════
+
+model Lead {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  branchId    String?
+  fyId        String
+
+  docNo   String
+  docDate DateTime @db.Date
+  /// NEW | CONTACTED | QUALIFIED | QUOTED | WON | LOST
+  stage   String   @default("NEW")
+  /// INDIAMART | TRADEINDIA | DIAL4TRADE | WEBSITE | PHONE | EMAIL | REFERRAL | WALKIN | OTHER
+  source  String
+  /// MACHINE | SERVICE | RENTAL
+  kind    String   @default("MACHINE")
+  customerId     String?
+  companyName    String
+  contactName    String?
+  phone          String?
+  email          String?
+  city           String?
+  stateCode      String?
+  requirement    String
+  estimatedValue Decimal  @default(0) @db.Decimal(18, 2)
+  ownerId        String?
+  nextFollowUpAt DateTime?
+  lostReason     String?
+  score          Int      @default(0)
+
+  customer   Customer?      @relation(fields: [customerId], references: [id])
+  activities LeadActivity[]
+
+  @@unique([companyId, docNo])
+  @@index([companyId, stage])
+  @@index([companyName(ops: raw("gin_trgm_ops"))], type: Gin, map: "Lead_companyName_trgm")
+}
+
+model LeadActivity {
+  id        String    @id @default(cuid())
+  createdAt DateTime  @default(now())
+  leadId    String
+  /// CALL | EMAIL | MEETING | WHATSAPP | NOTE | STAGE | FOLLOW_UP
+  kind      String
+  note      String
+  dueAt     DateTime?
+  doneAt    DateTime?
+  userId    String?
+  userName  String?
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+}
+
+/// One table for Quotation (QTN), Customer PO (CPO), Proforma (PI) and
+/// Sales Order (SO). They share header + line structure, so conversion,
+/// balances and totals live in one engine. Phase 3 adds TI/DC/CN here.
+model SalesDoc {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  branchId    String?
+  fyId        String
+
+  docType  String // QTN | CPO | PI | SO
+  docNo    String
+  revision Int      @default(0)
+  revisedFromId String?
+  docDate  DateTime @db.Date
+  /// DRAFT | PENDING_APPROVAL | APPROVED | SENT | PARTIALLY_CONVERTED | CONVERTED | LOST | REVISED | CLOSED | CANCELLED
+  status   String   @default("DRAFT")
+  /// MACHINE | SERVICE | RENTAL
+  kind     String   @default("MACHINE")
+
+  customerId        String
+  billingAddressId  String?
+  shippingAddressId String?
+  contactId         String?
+  // Snapshots frozen on the document (printing must not change if masters change)
+  customerName      String
+  billingGstin      String?
+  billingAddress    Json?
+  shippingAddress   Json?
+  contactName       String?
+  placeOfSupply     String // state code
+  isInterState      Boolean @default(false)
+  reverseCharge     Boolean @default(false)
+
+  currency      String  @default("INR")
+  subtotal      Decimal @default(0) @db.Decimal(18, 2)
+  discountTotal Decimal @default(0) @db.Decimal(18, 2)
+  taxableTotal  Decimal @default(0) @db.Decimal(18, 2)
+  cgstTotal     Decimal @default(0) @db.Decimal(18, 2)
+  sgstTotal     Decimal @default(0) @db.Decimal(18, 2)
+  igstTotal     Decimal @default(0) @db.Decimal(18, 2)
+  taxTotal      Decimal @default(0) @db.Decimal(18, 2)
+  roundOff      Decimal @default(0) @db.Decimal(18, 2)
+  grandTotal    Decimal @default(0) @db.Decimal(18, 2)
+
+  validUntil     DateTime? @db.Date
+  customerPoNo   String?
+  customerPoDate DateTime? @db.Date
+  deliveryDate   DateTime? @db.Date
+  subject        String?
+  paymentTerms   String?
+  deliveryTerms  String?
+  warrantyTerms  String?
+  otherTerms     String?
+  notes          String?
+  internalNotes  String?
+  salespersonId  String?
+
+  approvedById    String?
+  approvedAt      DateTime?
+  sentAt          DateTime?
+  lostReason      String?
+  cancelledReason String?
+  cancelledAt     DateTime?
+  isAiDrafted     Boolean @default(false)
+
+  customer   Customer           @relation(fields: [customerId], references: [id])
+  lines      SalesDocLine[]
+  milestones PaymentMilestone[]
+
+  @@unique([companyId, docType, docNo, revision])
+  @@index([companyId, docType, status])
+  @@index([customerId])
+  @@index([docNo(ops: raw("gin_trgm_ops"))], type: Gin, map: "SalesDoc_docNo_trgm")
+}
+
+model SalesDocLine {
+  id     String @id @default(cuid())
+  docId  String
+  lineNo Int
+
+  itemId       String?
+  description  String
+  hsnSac       String
+  uomCode      String
+  qty          Decimal @db.Decimal(18, 3)
+  rate         Decimal @db.Decimal(18, 2)
+  discountPct  Decimal @default(0) @db.Decimal(5, 2)
+  taxRatePct   Decimal @db.Decimal(5, 2)
+  taxableAmount Decimal @default(0) @db.Decimal(18, 2)
+  cgst          Decimal @default(0) @db.Decimal(18, 2)
+  sgst          Decimal @default(0) @db.Decimal(18, 2)
+  igst          Decimal @default(0) @db.Decimal(18, 2)
+  lineTotal     Decimal @default(0) @db.Decimal(18, 2)
+  /// Copied from item standard cost (hidden from roles without cost access)
+  unitCost      Decimal? @db.Decimal(18, 2)
+  /// Line this one was converted from (partial-conversion tracking)
+  sourceLineId  String?
+
+  doc  SalesDoc @relation(fields: [docId], references: [id], onDelete: Cascade)
+  item Item?    @relation(fields: [itemId], references: [id])
+
+  @@index([docId])
+  @@index([sourceLineId])
+}
+
+model PaymentMilestone {
+  id      String  @id @default(cuid())
+  docId   String
+  seq     Int
+  /// ADVANCE | BEFORE_DISPATCH | ON_DELIVERY | AFTER_COMMISSIONING | RETENTION | OTHER
+  kind    String
+  label   String
+  percent Decimal @db.Decimal(5, 2)
+  amount  Decimal @db.Decimal(18, 2)
+  dueDays Int?
+  /// PENDING | INVOICED | RECEIVED
+  status  String  @default("PENDING")
+
+  doc SalesDoc @relation(fields: [docId], references: [id], onDelete: Cascade)
+
+  @@index([docId])
+}
+
+/// Parent → child link between any two documents (LEAD → QTN → PI → SO …).
+model DocumentLink {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  companyId  String
+  parentType String
+  parentId   String
+  parentNo   String
+  childType  String
+  childId    String
+  childNo    String
+
+  @@index([parentId])
+  @@index([childId])
+}
+
+model ApprovalRule {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+
+  name      String
+  docType   String
+  /// DISCOUNT_PCT | GRAND_TOTAL | CREDIT_LIMIT | BELOW_FLOOR
+  metric    String
+  threshold Decimal @default(0) @db.Decimal(18, 2)
+  approverRoleKey String @default("owner")
+  isActive  Boolean @default(true)
+}
+
+model ApprovalRequest {
+  id          String    @id @default(cuid())
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  companyId   String
+
+  docType     String
+  docId       String
+  docNo       String
+  ruleId      String?
+  metric      String
+  reason      String
+  approverRoleKey String
+  /// PENDING | APPROVED | REJECTED
+  status      String    @default("PENDING")
+  requestedById   String?
+  requestedByName String?
+  decidedById     String?
+  decidedByName   String?
+  decidedAt   DateTime?
+  comment     String?
+
+  @@index([docId])
+  @@index([companyId, status])
+}

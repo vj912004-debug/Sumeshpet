@@ -12,6 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Timeline } from "@/components/ui/timeline";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
+import { DOC_MODULE, DOC_ROUTE } from "@/lib/config";
+import { withRevision } from "@/lib/number-series";
 
 export const metadata: Metadata = { title: "Today" };
 
@@ -20,6 +22,8 @@ function greeting() {
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
 
+const VERB: Record<string, string> = { create: "created", update: "updated", status: "changed status of", convert: "converted", cancel: "cancelled", approve: "approved", reject: "rejected", attach: "attached a file to", detach: "removed a file from", import: "imported", print: "printed", send: "sent", delete: "deleted" };
+const ENTITY_NAME: Record<string, string> = { SalesDoc: "document", Customer: "customer", Item: "item", Vendor: "vendor", Lead: "lead", User: "user" };
 const KIND_ICON = { overdue: AlarmClock, attention: Clock, success: CheckCircle2, info: CalendarCheck2 } as const;
 
 export default async function TodayPage() {
@@ -41,8 +45,20 @@ export default async function TodayPage() {
   const later = tasks.filter((t) => t.dueAt && t.dueAt > now && !isToday(t.dueAt));
   const isOwner = user.roleKey === OWNER_ROLE;
 
+  const sellModules = Object.entries(DOC_MODULE).filter(([t, m]) => t !== "LEAD" && can(user.permissions, m)).map(([t]) => t);
+  const in7 = new Date(now.getTime() + 7 * 86400000);
+  const [approvals, expiring, followUps] = await Promise.all([
+    can(user.permissions, "sell.quotation", "approve") || can(user.permissions, "sell.sales-order", "approve") || isOwner
+      ? prisma.approvalRequest.findMany({ where: { companyId: user.companyId, status: "PENDING", docType: { in: sellModules }, ...(isOwner ? {} : { approverRoleKey: user.roleKey }) }, orderBy: { createdAt: "asc" }, take: 8 })
+      : Promise.resolve([]),
+    can(user.permissions, "sell.quotation")
+      ? prisma.salesDoc.findMany({ where: { companyId: user.companyId, docType: "QTN", status: { in: ["APPROVED", "SENT"] }, validUntil: { lte: in7 } }, orderBy: { validUntil: "asc" }, take: 6, select: { id: true, docNo: true, revision: true, customerName: true, validUntil: true, grandTotal: true } })
+      : Promise.resolve([]),
+    can(user.permissions, "sell.lead")
+      ? prisma.lead.count({ where: { companyId: user.companyId, stage: { notIn: ["WON", "LOST"] }, nextFollowUpAt: { lte: now }, ...(isOwner ? {} : { ownerId: user.id }) } })
+      : Promise.resolve(0),
+  ]);
   const desks = [
-    { module: "sell.quotation", icon: FileCheck2, title: "Quotes awaiting approval", phase: 1 },
     { module: "rent.fleet", icon: Truck, title: "Rental returns due", phase: 2 },
     { module: "serve.call", icon: Wrench, title: "Service visits today", phase: 2 },
   ].filter((d) => can(user.permissions, d.module));
@@ -117,6 +133,34 @@ export default async function TodayPage() {
         </Card>
 
         <div className="flex flex-col gap-5">
+          {(approvals.length > 0 || expiring.length > 0 || followUps > 0) && (
+            <Card>
+              <CardHeader><CardTitle>Sales desk</CardTitle></CardHeader>
+              <CardContent className="space-y-3">
+                {approvals.length > 0 && (
+                  <div>
+                    <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-accent-text">Waiting for your approval</p>
+                    <ul className="space-y-1">
+                      {approvals.map((a) => (
+                        <li key={a.id}><Link href={`${DOC_ROUTE[a.docType]}/${a.docId}`} className="flex items-start gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-surface-2"><FileCheck2 className="mt-0.5 size-4 shrink-0 text-accent-text" /><span className="min-w-0"><span className="font-mono text-xs">{a.docNo}</span><span className="block text-xs text-muted">{a.reason}</span></span></Link></li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {expiring.length > 0 && (
+                  <div>
+                    <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-subtle">Quotes expiring this week</p>
+                    <ul className="space-y-1">
+                      {expiring.map((q) => (
+                        <li key={q.id}><Link href={`/sell/quotations/${q.id}`} className="flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-surface-2"><span className="font-mono text-xs">{withRevision(q.docNo, q.revision)}</span><span className="min-w-0 flex-1 truncate text-muted">{q.customerName}</span><span className={cn("font-mono text-xs", q.validUntil && q.validUntil < now ? "text-danger" : "text-subtle")}>{formatDate(q.validUntil!)}</span></Link></li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {followUps > 0 && <Link href="/sell/leads" className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-surface-2"><AlarmClock className="size-4 text-danger" /><span className="flex-1">{followUps} lead follow-up{followUps === 1 ? "" : "s"} overdue</span><ArrowRight className="size-3.5 text-subtle" /></Link>}
+              </CardContent>
+            </Card>
+          )}
           {desks.length > 0 && (
             <Card>
               <CardHeader><CardTitle>Your desk</CardTitle></CardHeader>
@@ -137,7 +181,7 @@ export default async function TodayPage() {
               {activity.length === 0 ? (
                 <p className="text-sm text-muted">No activity yet.</p>
               ) : (
-                <Timeline events={activity.map((a) => ({ id: a.id, at: a.createdAt, who: a.userName ?? "System", what: `${a.action === "login" ? "signed in" : `${a.action}d ${a.entity}`}${a.label && a.action !== "login" ? ` · ${a.label}` : ""}`, tone: a.action === "create" ? "success" : a.action === "cancel" ? "danger" : "neutral" }))} />
+                <Timeline events={activity.map((a) => ({ id: a.id, at: a.createdAt, who: a.userName ?? "System", what: `${a.action === "login" ? "signed in" : `${VERB[a.action] ?? a.action} ${ENTITY_NAME[a.entity] ?? a.entity}`}${a.label && a.action !== "login" ? ` · ${a.label}` : ""}`, tone: a.action === "create" ? "success" : a.action === "cancel" ? "danger" : "neutral" }))} />
               )}
             </CardContent>
           </Card>

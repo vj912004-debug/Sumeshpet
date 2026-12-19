@@ -109,11 +109,17 @@ export const NAV: NavGroup[] = [
       { module: "settings.users", label: "Users", href: "/settings/users", phase: 0 },
       { module: "settings.roles", label: "Roles & permissions", href: "/settings/roles", phase: 0 },
       { module: "settings.number-series", label: "Number series", href: "/settings/number-series", phase: 0 },
+      { module: "settings.masters", label: "Masters & GST rates", href: "/settings/masters", phase: 1, keywords: ["uom", "unit", "tax", "gst rate", "location", "terms", "price list"] },
+      { module: "settings.approvals", label: "Approval rules", href: "/settings/approvals", phase: 1, keywords: ["discount", "credit limit"] },
+      { module: "settings.import", label: "Import from Excel", href: "/settings/import", phase: 1, keywords: ["excel", "csv", "upload", "sterp"] },
       { module: "settings.audit", label: "Audit log", href: "/settings/audit", phase: 0 },
       { module: "home", label: "Design system", href: "/design", phase: 0, keywords: ["components", "storybook"] },
     ],
   },
 ];
+
+/** The phase that is live now; screens with a higher phase show a "coming in Phase N" page. */
+export const CURRENT_PHASE = 1;
 
 export const ALL_NAV_ITEMS: NavItem[] = NAV.flatMap((g) => g.items);
 

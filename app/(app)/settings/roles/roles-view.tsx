@@ -16,9 +16,9 @@ type RoleRow = { id: string; key: string; name: string; description: string; use
 const SENSITIVE_FIELDS = [
   { entity: "Item", field: "standardCost", label: "Item standard cost" },
   { entity: "Item", field: "lastPurchaseRate", label: "Item last purchase rate" },
-  { entity: "QuotationLine", field: "unitCost", label: "Quote line cost" },
-  { entity: "QuotationLine", field: "marginPct", label: "Quote margin %" },
-  { entity: "SalesOrder", field: "estimatedMargin", label: "Sales order margin" },
+  { entity: "SalesDocLine", field: "unitCost", label: "Line cost (quotes, orders)" },
+  { entity: "SalesDocLine", field: "marginPct", label: "Line margin %" },
+  { entity: "SalesDoc", field: "estimatedMargin", label: "Document margin" },
 ];
 
 export function RolesView({ roles, canEdit }: { roles: RoleRow[]; canEdit: boolean }) {
