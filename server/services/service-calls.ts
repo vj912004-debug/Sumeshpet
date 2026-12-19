@@ -181,7 +181,7 @@ export async function scheduleVisit(ctx: ServiceCtx, callId: string, input: Visi
       data: { companyId: ctx.companyId, fyId: ctx.fyId, docNo, callId, plannedDate: toDate(d.plannedDate)!, plannedDays: d.plannedDays, leadTechnicianId: d.leadTechnicianId, technicianIds: crew.filter((x) => x !== d.leadTechnicianId), kit: d.kit, instructions: emptyToNull(d.instructions), createdById: ctx.user?.id },
     });
     const now = new Date();
-    await tx.serviceCall.update({ where: { id: callId }, data: { status: c.status === "OPEN" || c.status === "COMPLETED" ? "SCHEDULED" : c.status, respondedAt: c.respondedAt ?? now, updatedById: ctx.user?.id } });
+    await tx.serviceCall.update({ where: { id: callId }, data: { status: c.status === "OPEN" || c.status === "COMPLETED" ? "SCHEDULED" : c.status, updatedById: ctx.user?.id } });
     for (const t of techs) await notifyUser(tx, ctx.companyId, t.userId, { title: `New job ${docNo}`, body: `${c.customerName} · ${c.siteLabel ?? ""} · ${d.plannedDate.split("-").reverse().join("-")}`, href: `/tech?job=${visit.id}`, entity: "ServiceVisit", entityId: visit.id, dueAt: toDate(d.plannedDate)!, kind: "info" });
     await tx.notification.updateMany({ where: { entityId: callId, readAt: null, title: { startsWith: "New" } }, data: { readAt: now } });
     await writeAudit({ companyId: ctx.companyId, user: ctx.user, action: "create", entity: "ServiceCall", entityId: callId, label: `${docNo} for ${c.docNo}`, after: { date: d.plannedDate, days: d.plannedDays, crew: techs.map((t) => t.name).join(", ") } }, tx);

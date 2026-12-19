@@ -1,0 +1,11 @@
+{
+  "name": "Sumesh Field Service",
+  "short_name": "Sumesh Tech",
+  "description": "Jobs, readings, photos and signatures for Sumesh service technicians. Works offline.",
+  "start_url": "/tech",
+  "scope": "/tech",
+  "display": "standalone",
+  "background_color": "#0E1726",
+  "theme_color": "#0E1726",
+  "icons": [{ "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
