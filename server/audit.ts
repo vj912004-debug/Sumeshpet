@@ -7,7 +7,7 @@ type AuditInput = {
   companyId: string;
   branchId?: string | null;
   user: { id: string; name: string } | null;
-  action: "create" | "update" | "status" | "delete" | "convert" | "cancel" | "approve" | "reject" | "attach" | "detach" | "import" | "print" | "send";
+  action: "create" | "update" | "status" | "delete" | "convert" | "cancel" | "approve" | "reject" | "attach" | "detach" | "import" | "print" | "send" | "ai_draft";
   entity: string;
   entityId: string;
   label?: string;

@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { requirePagePermission } from "@/server/session";
 import { prisma } from "@/server/db";
-import { loadDocInput, loadDocList, loadDocView, loadEditorData } from "@/server/queries/sales-docs";
+import { loadCustomerOptions, loadDocInput, loadDocList, loadDocView, loadEditorData } from "@/server/queries/sales-docs";
 import { can } from "@/lib/permissions";
 import { DOC_MODULE, DOC_ROUTE } from "@/lib/config";
 import type { SalesDocType } from "@/lib/doc-status";
@@ -15,8 +15,13 @@ type SP = Promise<Record<string, string | undefined>>;
 export async function DocListPage({ type, searchParams }: { type: SalesDocType; searchParams: SP }) {
   const me = await requirePagePermission(DOC_MODULE[type]!, "view");
   const { id } = await searchParams;
-  const [rows, preview] = await Promise.all([loadDocList(me, type), id ? loadDocView(me, type, id) : null]);
-  return <DocListView type={type} rows={rows} preview={preview} canCreate={type !== "TI" && type !== "CN" && can(me.permissions, DOC_MODULE[type]!, "create")} />;
+  const canCreate = type !== "TI" && type !== "CN" && can(me.permissions, DOC_MODULE[type]!, "create");
+  const [rows, preview, enquiryCustomers] = await Promise.all([
+    loadDocList(me, type),
+    id ? loadDocView(me, type, id) : null,
+    type === "QTN" && canCreate ? loadCustomerOptions(me) : undefined,
+  ]);
+  return <DocListView type={type} rows={rows} preview={preview} canCreate={canCreate} enquiryCustomers={enquiryCustomers} />;
 }
 
 export async function DocViewPage({ type, params }: { type: SalesDocType; params: Promise<{ id: string }> }) {

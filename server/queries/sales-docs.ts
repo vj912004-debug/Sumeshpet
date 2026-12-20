@@ -19,15 +19,21 @@ export type DocListRow = {
   id: string; docNo: string; docDate: string; customerName: string; city: string; status: string; kind: string; grandTotal: string;
   validUntil: string; deliveryDate: string; customerPoNo: string; salesperson: string;
   /** tax invoices only */
-  balance: string; einvoiceStatus: string | null; overdue: boolean;
+  balance: string; einvoiceStatus: string | null; overdue: boolean; isAiDrafted: boolean;
 };
+
+/** Customer picker options (enquiry → quote). */
+export async function loadCustomerOptions(user: CurrentUser) {
+  const cs = await prisma.customer.findMany({ where: { companyId: user.companyId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, code: true, name: true } });
+  return cs.map((c) => ({ value: c.id, label: c.name, hint: c.code }));
+}
 
 export async function loadDocList(user: CurrentUser, type: SalesDocType): Promise<DocListRow[]> {
   const docs = await prisma.salesDoc.findMany({
     where: { companyId: user.companyId, docType: type },
     orderBy: [{ docDate: "desc" }, { docNo: "desc" }, { revision: "desc" }],
     take: 2000,
-    select: { id: true, docNo: true, revision: true, docDate: true, customerName: true, shippingAddress: true, status: true, kind: true, grandTotal: true, validUntil: true, deliveryDate: true, customerPoNo: true, salespersonId: true, paidAmount: true, einvoiceStatus: true, dueDate: true },
+    select: { id: true, docNo: true, revision: true, docDate: true, customerName: true, shippingAddress: true, status: true, kind: true, grandTotal: true, validUntil: true, deliveryDate: true, customerPoNo: true, salespersonId: true, paidAmount: true, einvoiceStatus: true, dueDate: true, isAiDrafted: true },
   });
   const users = await prisma.user.findMany({ where: { companyId: user.companyId }, select: { id: true, name: true } });
   const uname = new Map(users.map((u) => [u.id, u.name]));
@@ -37,7 +43,7 @@ export async function loadDocList(user: CurrentUser, type: SalesDocType): Promis
     city: ((d.shippingAddress ?? {}) as { city?: string }).city ?? "", status: d.status, kind: d.kind, grandTotal: d.grandTotal.toString(),
     validUntil: iso(d.validUntil), deliveryDate: iso(d.deliveryDate), customerPoNo: d.customerPoNo ?? "", salesperson: d.salespersonId ? (uname.get(d.salespersonId) ?? "") : "",
     balance: (Number(d.grandTotal) - Number(d.paidAmount)).toFixed(2), einvoiceStatus: d.einvoiceStatus,
-    overdue: ["APPROVED", "SENT"].includes(d.status) && !!d.dueDate && iso(d.dueDate) < today && Number(d.grandTotal) - Number(d.paidAmount) > 0.5,
+    overdue: ["APPROVED", "SENT"].includes(d.status) && !!d.dueDate && iso(d.dueDate) < today && Number(d.grandTotal) - Number(d.paidAmount) > 0.5, isAiDrafted: d.isAiDrafted,
   }));
 }
 

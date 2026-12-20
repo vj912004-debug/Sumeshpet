@@ -18,7 +18,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const [result, filters, schedules] = await Promise.all([
     active && params ? active.run(me.companyId, params).catch((e: Error) => ({ columns: [], rows: [], note: `Could not run the report: ${e.message}` })) : null,
     prisma.savedFilter.findMany({ where: { companyId: me.companyId, path: "/insights/reports", OR: [{ userId: me.id }, { shared: true }] }, orderBy: { name: "asc" }, select: { id: true, name: true, query: true, shared: true, userId: true } }),
-    prisma.scheduledReport.findMany({ where: { companyId: me.companyId, ...(me.roleKey === "owner" ? {} : { createdById: me.id }) }, orderBy: { name: "asc" } }),
+    prisma.scheduledReport.findMany({ where: { companyId: me.companyId, reportKey: { not: "owner-briefing" }, ...(me.roleKey === "owner" ? {} : { createdById: me.id }) }, orderBy: { name: "asc" } }),
   ]);
   return (
     <ReportsView

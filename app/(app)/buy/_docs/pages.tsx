@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { requirePagePermission } from "@/server/session";
-import { loadPurchaseEditorData, loadPurchaseInput, loadPurchaseList, loadPurchaseView } from "@/server/queries/buy";
+import { loadPurchaseEditorData, loadPurchaseInput, loadPurchaseList, loadPurchaseView, loadVendorOptions } from "@/server/queries/buy";
 import { can } from "@/lib/permissions";
 import { PURCHASE_MODULE, PURCHASE_ROUTE, type PurchaseDocType } from "@/lib/purchase";
 import { PurchaseListView } from "@/components/buy/purchase-list-view";
@@ -12,8 +12,13 @@ type SP = Promise<Record<string, string | undefined>>;
 export async function PurchaseListPage({ type, searchParams }: { type: PurchaseDocType; searchParams: SP }) {
   const me = await requirePagePermission(PURCHASE_MODULE[type], "view");
   const { id } = await searchParams;
-  const [rows, preview] = await Promise.all([loadPurchaseList(me, type), id ? loadPurchaseView(me, type, id) : null]);
-  return <PurchaseListView type={type} rows={rows} preview={preview} canCreate={can(me.permissions, PURCHASE_MODULE[type], "create")} />;
+  const canCreate = can(me.permissions, PURCHASE_MODULE[type], "create");
+  const [rows, preview, scanVendors] = await Promise.all([
+    loadPurchaseList(me, type),
+    id ? loadPurchaseView(me, type, id) : null,
+    type === "BILL" && canCreate ? loadVendorOptions(me) : undefined,
+  ]);
+  return <PurchaseListView type={type} rows={rows} preview={preview} canCreate={canCreate} scanVendors={scanVendors} />;
 }
 
 export async function PurchaseViewPage({ type, params }: { type: PurchaseDocType; params: Promise<{ id: string }> }) {

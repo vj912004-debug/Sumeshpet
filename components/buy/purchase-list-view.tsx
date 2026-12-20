@@ -10,6 +10,8 @@ import { StatusPill } from "@/components/ui/badge";
 import { Amount } from "@/components/ui/amount";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PurchaseDocView } from "./purchase-doc-view";
+import { ScanBillDialog } from "./scan-bill-dialog";
+import type { ComboOption } from "@/components/ui/combobox";
 import { PURCHASE_LABEL, PURCHASE_ROUTE, purchaseStatusLabel, type PurchaseDocType } from "@/lib/purchase";
 import { formatDate, formatINRCompact } from "@/lib/format";
 import type { PurchaseListRow, PurchaseViewData } from "@/server/queries/buy";
@@ -59,7 +61,7 @@ const FILTERS: Record<PurchaseDocType, F[]> = {
   ],
 };
 
-export function PurchaseListView({ type, rows, preview, canCreate }: { type: PurchaseDocType; rows: PurchaseListRow[]; preview: PurchaseViewData | null; canCreate: boolean }) {
+export function PurchaseListView({ type, rows, preview, canCreate, scanVendors }: { type: PurchaseDocType; rows: PurchaseListRow[]; preview: PurchaseViewData | null; canCreate: boolean; scanVendors?: ComboOption[] }) {
   const { selectedId, select } = useSplitSelection();
   const filters = FILTERS[type];
   const [filter, setFilter] = React.useState(filters[0]!.key);
@@ -71,7 +73,7 @@ export function PurchaseListView({ type, rows, preview, canCreate }: { type: Pur
 
   const columns = React.useMemo<ColumnDef<PurchaseListRow, unknown>[]>(() => {
     const c: ColumnDef<PurchaseListRow, unknown>[] = [
-      { accessorKey: "docNo", header: "Number", size: 150, cell: ({ getValue }) => <span className="font-mono text-xs">{String(getValue())}</span> },
+      { accessorKey: "docNo", header: "Number", size: 150, cell: ({ row }) => <span className="flex items-center gap-1.5"><span className="font-mono text-xs">{row.original.docNo}</span>{row.original.isAiDrafted && <span title="Drafted with the AI assistant" className="rounded bg-info/15 px-1 text-[10px] font-medium text-info">AI</span>}</span> },
       { accessorKey: "docDate", header: "Date", size: 105, cell: ({ getValue }) => <span className="font-mono text-xs">{formatDate(String(getValue()))}</span> },
     ];
     if (type !== "IND") c.push({ accessorKey: "vendorName", header: type === "RFQ" ? "Vendors" : "Vendor", cell: ({ getValue }) => <span className="truncate font-medium">{String(getValue())}</span> });
@@ -95,7 +97,7 @@ export function PurchaseListView({ type, rows, preview, canCreate }: { type: Pur
 
   return (
     <>
-      <PageHeader title={t.title} description={t.description} actions={newBtn} />
+      <PageHeader title={t.title} description={t.description} actions={scanVendors ? <div className="flex gap-2"><React.Suspense><ScanBillDialog vendors={scanVendors} /></React.Suspense>{newBtn}</div> : newBtn} />
       <SplitView
         list={
           <DataTable data={data} columns={columns} getRowId={(r) => r.id} selectedId={selectedId} onSelect={(r) => select(r.id)} searchPlaceholder={t.filter} exportFileName={t.title.toLowerCase().replace(/[^a-z]+/g, "-")}

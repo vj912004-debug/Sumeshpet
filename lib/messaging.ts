@@ -58,6 +58,12 @@ export const DEFAULT_TEMPLATES: TemplateDef[] = [
     body: "Attached: {{report}} for {{period}}.\n{{summary}}\n\nSent automatically by Sumesh ERP.",
     vars: ["report", "period", "summary"],
   },
+  {
+    key: "ai.briefing", name: "Owner briefing (daily)", channels: ["EMAIL", "WHATSAPP"],
+    subject: "{{company}}: briefing for {{date}}",
+    body: "{{briefing}}",
+    vars: ["company", "date", "briefing"],
+  },
 ];
 
 export function renderTemplate(tpl: string, vars: Record<string, string | number | null | undefined>): string {

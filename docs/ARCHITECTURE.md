@@ -72,8 +72,25 @@ Unchanged from Phase 0:
 - **Tally**: `lib/tally` maps ledger kinds to Tally groups and builds the import XML; `server/queries/tally.ts` reads posted vouchers.
 - **Jobs**: `message-dispatch` (*/2 min), `backup-nightly` (02:30), `scheduled-reports` (:05 hourly), `tender-alerts` (09:10).
 
+## Phase 5: AI
+- **Critical rule 9**: every AI action is read-only or creates a DRAFT. The assistant never submits, approves, posts, sends or deletes anything. Drafts go through the same services a person uses (`saveSalesDoc`, `savePurchaseDoc`), so numbering, tax and validation are identical. Drafts are flagged `isAiDrafted` (an "AI draft" badge on the document and an "AI" tag in lists) and audited as `ai_draft`.
+- **Tools** (`server/ai/tools.ts`): typed functions over Prisma; the model never writes SQL. They cover customers, outstanding, free machines, order status, overdue rentals, service history, service calls / AMC visits, business snapshot, plant models, and `draft_quotation` (the only writer). Each tool declares the modules that grant it, and `runTool` checks the signed-in user's permissions on the server before running. Inputs are zod-validated, and every call is logged in `AiToolCall` with status `OK | DENIED | ERROR`.
+- **Chat** (`server/ai/chat.ts`, `POST /api/ai/chat`, NDJSON stream, 30 requests a minute per user):
+  - The Claude path runs a manual tool loop: streaming, adaptive thinking, effort from `AI_EFFORT`, server-side refusal fallback, a cached static system prompt, and at most 6 rounds.
+  - The sandbox path (`lib/ai.parseIntent`) is a deterministic keyword router for English, Hindi and Gujarati. It is used for tests, offline use, and when Claude fails before any tool has run.
+  - Conversations and messages (with tokens, latency and stop reason) are stored in `AiConversation` / `AiMessage`.
+- **Config** (`server/ai/config.ts`): `AI_PROVIDER` = claude | sandbox | off. Claude needs `ANTHROPIC_API_KEY` (or `ANTHROPIC_AUTH_TOKEN`) and `AI_MODEL`; the model ID is not hard-coded.
+- **Bill scan** (`server/ai/jobs.scanVendorBill`): the file is stored under `{company}/ai-scans/`.
+  - Claude reads PDFs and photos into `billExtractionSchema` (structured output). The sandbox reads only the text layer of a PDF.
+  - The vendor is matched by GSTIN, then by name; items by HSN and name words. A duplicate invoice number is flagged.
+  - Nothing is written until the user reviews the result and clicks *Create draft bill*. The scan is then attached to the bill.
+- **Enquiry → quote** (`quoteFromEnquiry`): the e-mail is treated as data (the prompt tells the model to ignore instructions inside it). The result is a draft quotation with a covering letter and open questions.
+- **Owner briefing** (`server/ai/briefing.ts`, worker-safe): code computes the figures (orders won, dues, fleet, overdue returns, SLA, AMC). Claude may add a short "needs attention" note.
+  - It is sent by e-mail/WhatsApp only on the schedule the owner saves (`ScheduledReport` with key `owner-briefing`, run by the `scheduled-reports` job) or when the owner clicks *Send now*.
+- **Audit UI**: `/settings/ai` (owner only) shows provider status (never the keys), tool calls and jobs, conversations, and the tool list with the permissions each one needs.
+
 ## Not yet built
 - A live GSP connection (the sandbox stands in until credentials are provided).
 - Live e-mail/WhatsApp credentials: providers are wired, and the sandbox logs messages until SMTP or WhatsApp keys are set.
 - Biometric attendance import and Form 16 / statutory returns filing (payroll produces the registers only).
-- The AI assistant (Phase 5).
+- Live Claude calls are not exercised in CI (the sandbox provider is used); set `ANTHROPIC_API_KEY` and `AI_MODEL` to enable them.

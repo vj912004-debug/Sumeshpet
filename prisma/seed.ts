@@ -15,6 +15,7 @@ import { gstinCheckChar } from "../lib/gstin";
 import { seedSell } from "./seed-sell";
 import { seedRentServe } from "./seed-rent-serve";
 import { seedMakeBuyMoney } from "./seed-make-buy-money";
+import { seedAi } from "./seed-ai";
 import { seedPlatform } from "./seed-platform";
 
 const prisma = new PrismaClient();
@@ -42,6 +43,10 @@ const USERS: { key: string; name: string; email: string; branch: "VAD" | "MUM" }
 ];
 
 async function wipe() {
+  // Phase 5 tables (AI)
+  await prisma.aiToolCall.deleteMany();
+  await prisma.aiMessage.deleteMany();
+  await prisma.aiConversation.deleteMany();
   // Phase 4 tables (people, platform)
   await prisma.payrollLine.deleteMany();
   await prisma.payrollRun.deleteMany();
@@ -294,6 +299,9 @@ async function main() {
 
   // Phase 4: employees, attendance, leave, payroll, print formats, messaging, portal login, tenders
   await seedPlatform(prisma, { company, fyId: fyCur.id, branchId: vad.id, users: { owner: u("owner"), accounts: u("accounts"), sales: u("sales") } });
+
+  // Phase 5: AI-drafted quote and bill, a sample conversation and tool-call log, briefing schedule
+  await seedAi(prisma, { company, fyId: fyCur.id, branchId: vad.id, users: { owner: u("owner"), sales: u("sales"), purchase: u("purchase") } });
 
   console.log(`✔ Company ${company.legalName} (${company.gstin})`);
   console.log(`✔ FY ${fyPrev.code} (closed), FY ${fyCur.code} (current)`);

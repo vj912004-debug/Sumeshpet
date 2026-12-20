@@ -90,6 +90,7 @@ export function PurchaseDocView({ data }: { data: PurchaseViewData }) {
             <h1 className="font-mono text-lg font-semibold">{doc.docNo}</h1>
             <StatusPill status={purchaseStatusLabel(type, doc.status)} />
             {doc.matchStatus && <StatusPill status={({ MATCHED: "Matched", MISMATCH: "Mismatch", OVERRIDDEN: "Overridden", DIRECT: "Direct" } as Record<string, string>)[doc.matchStatus] ?? doc.matchStatus} />}
+            {doc.isAiDrafted && <Badge tone="info">AI draft</Badge>}
             {doc.source !== "MANUAL" && <Badge tone="info">{doc.source === "MRP" ? "From MRP" : "Reorder"}</Badge>}
           </div>
           <p className="text-sm text-muted">

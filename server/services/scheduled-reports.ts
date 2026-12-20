@@ -5,12 +5,19 @@ import { paramsLabel, reportByKey, resolveParams, type ReportParams } from "../r
 import { canRunReport, permissionsOf } from "../reports/access";
 import { reportWorkbook } from "../reports/export";
 import { deliver, queueMessage } from "./messaging";
+import { BRIEFING_KEY, sendBriefing } from "../ai/briefing";
 
 /** Worker: e-mail every scheduled report that is due, as an Excel attachment. */
 export async function runDueReports(now = new Date()) {
   const due = await prisma.scheduledReport.findMany({ where: { isActive: true, nextRunAt: { lte: now } }, take: 50 });
   let sent = 0, failed = 0;
   for (const s of due) {
+    if (s.reportKey === BRIEFING_KEY) {
+      // the owner's daily briefing (Phase 5): facts by code, optional AI note, sent to the owner's chosen recipients
+      try { (await sendBriefing(s.id, now)) === "OK" ? sent++ : failed++; }
+      catch (e) { failed++; await prisma.scheduledReport.update({ where: { id: s.id }, data: { lastRunAt: now, lastStatus: (e as Error).message.slice(0, 300), nextRunAt: nextRunAt("DAILY", s.hour, null, now) } }); }
+      continue;
+    }
     const next = nextRunAt(s.frequency as "DAILY" | "WEEKLY" | "MONTHLY", s.hour, s.dayOf, now);
     let status = "OK";
     try {

@@ -16,7 +16,7 @@ const s = (v: { toString(): string } | null | undefined) => (v == null ? "" : v.
 
 export type PurchaseListRow = {
   id: string; docNo: string; docDate: string; vendorName: string; status: string; grandTotal: string | null; requiredBy: string;
-  source: string; lineCount: number; matchStatus: string; vendorInvoiceNo: string; dueDate: string; balance: string | null; locationName: string; rfqVendors: number;
+  source: string; lineCount: number; matchStatus: string; vendorInvoiceNo: string; dueDate: string; balance: string | null; locationName: string; rfqVendors: number; isAiDrafted: boolean;
 };
 
 export async function loadPurchaseList(user: CurrentUser, type: PurchaseDocType): Promise<PurchaseListRow[]> {
@@ -36,8 +36,14 @@ export async function loadPurchaseList(user: CurrentUser, type: PurchaseDocType)
     grandTotal: hideRate || type === "IND" || type === "RFQ" ? null : d.grandTotal.toString(), requiredBy: iso(d.requiredBy), source: d.source, lineCount: d._count.lines,
     matchStatus: d.matchStatus ?? "", vendorInvoiceNo: d.vendorInvoiceNo ?? "", dueDate: iso(d.dueDate),
     balance: type === "BILL" && !hideRate ? new Decimal(d.netPayable.toString()).sub(d.paidAmount.toString()).toFixed(2) : null,
-    locationName: d.locationId ? (loc.get(d.locationId) ?? "") : "", rfqVendors: d.rfqVendorIds.length,
+    locationName: d.locationId ? (loc.get(d.locationId) ?? "") : "", rfqVendors: d.rfqVendorIds.length, isAiDrafted: d.isAiDrafted,
   }));
+}
+
+/** Vendor picker options (bill scan review). */
+export async function loadVendorOptions(user: CurrentUser) {
+  const vs = await prisma.vendor.findMany({ where: { companyId: user.companyId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, code: true, name: true, gstin: true } });
+  return vs.map((v) => ({ value: v.id, label: v.name, hint: [v.code, v.gstin].filter(Boolean).join(" · "), keywords: v.gstin ? [v.gstin] : [] }));
 }
 
 export async function loadPurchaseView(user: CurrentUser, type: PurchaseDocType, id: string) {
@@ -70,7 +76,7 @@ export async function loadPurchaseView(user: CurrentUser, type: PurchaseDocType,
   const matchLines: MatchLine[] = Array.isArray(rawNotes) ? rawNotes : (rawNotes?.lines ?? []);
   return {
     doc: {
-      id: doc.id, docType: type, docNo: doc.docNo, docDate: iso(doc.docDate), status: doc.status, vendorId: doc.vendorId, vendorName: doc.vendorName ?? "", vendorCode: doc.vendor?.code ?? "",
+      id: doc.id, docType: type, docNo: doc.docNo, isAiDrafted: doc.isAiDrafted, docDate: iso(doc.docDate), status: doc.status, vendorId: doc.vendorId, vendorName: doc.vendorName ?? "", vendorCode: doc.vendor?.code ?? "",
       vendorGstin: doc.vendorGstin ?? "", vendorCity: [doc.vendor?.city, doc.vendor?.state].filter(Boolean).join(", "), vendorPhone: doc.vendor?.phone ?? "", vendorEmail: doc.vendor?.email ?? "",
       placeOfSupply: `${doc.placeOfSupply} · ${GST_STATES[doc.placeOfSupply] ?? ""}`, isInterState: doc.isInterState,
       subtotal: R(doc.subtotal), discountTotal: R(doc.discountTotal), taxableTotal: R(doc.taxableTotal), cgstTotal: R(doc.cgstTotal), sgstTotal: R(doc.sgstTotal), igstTotal: R(doc.igstTotal),

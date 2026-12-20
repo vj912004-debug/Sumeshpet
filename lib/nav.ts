@@ -106,6 +106,7 @@ export const NAV: NavGroup[] = [
     key: "insights", label: "Insights", icon: "Gauge",
     items: [
       { module: "insights.cockpit", label: "Owner cockpit", href: "/insights/cockpit", phase: 4, keywords: ["dashboard", "kpi", "cash flow"] },
+      { module: "insights.cockpit", label: "Owner briefing", href: "/insights/briefing", phase: 5, keywords: ["daily", "summary", "whatsapp", "morning", "ai"] },
       { module: "insights.reports", label: "Reports", href: "/insights/reports", phase: 4, keywords: ["report library", "scheduled reports"] },
       { module: "insights.reports", label: "Machine history", href: "/insights/machines", phase: 4, keywords: ["serial", "machine", "warranty", "history"] },
     ],
@@ -125,13 +126,14 @@ export const NAV: NavGroup[] = [
       { module: "settings.portal", label: "Customer portal", href: "/settings/portal", phase: 4, keywords: ["portal users", "invite"] },
       { module: "settings.backup", label: "Backups", href: "/settings/backups", phase: 4, keywords: ["restore", "pg_dump"] },
       { module: "settings.audit", label: "Audit log", href: "/settings/audit", phase: 0 },
+      { module: "settings.ai", label: "AI assistant", href: "/settings/ai", phase: 5, keywords: ["claude", "llm", "ai log", "conversations"] },
       { module: "home", label: "Design system", href: "/design", phase: 0, keywords: ["components", "storybook"] },
     ],
   },
 ];
 
 /** The phase that is live now; screens with a higher phase show a "coming in Phase N" page. */
-export const CURRENT_PHASE = 4;
+export const CURRENT_PHASE = 5;
 
 export const ALL_NAV_ITEMS: NavItem[] = NAV.flatMap((g) => g.items);
 

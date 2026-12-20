@@ -2174,6 +2174,8 @@ model PurchaseDoc {
   sentAt            DateTime?
   cancelledReason   String?
   cancelledAt       DateTime?
+  /// created from an AI bill scan; a person reviews it before submitting
+  isAiDrafted       Boolean   @default(false)
 
   vendor Vendor?           @relation(fields: [vendorId], references: [id])
   lines  PurchaseDocLine[]
@@ -2858,4 +2860,74 @@ model OpeningBill {
 
   @@unique([companyId, partyType, partyId, billNo])
   @@index([companyId, partyType])
+}
+
+// ─── Phase 5: AI assistant (read-only tools, draft-only actions, full audit) ───
+
+/// One assistant chat thread of a user.
+model AiConversation {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  companyId String
+  userId    String
+  userName  String
+  title     String
+  /// en | hi | gu (detected from the user's first message)
+  language  String   @default("en")
+  /// claude | sandbox
+  provider  String
+  archived  Boolean  @default(false)
+
+  messages  AiMessage[]
+  toolCalls AiToolCall[]
+
+  @@index([companyId, userId, updatedAt])
+}
+
+/// Every request and response, verbatim, for audit.
+model AiMessage {
+  id             String   @id @default(cuid())
+  createdAt      DateTime @default(now())
+  conversationId String
+  /// user | assistant
+  role           String
+  content        String
+  /// links shown under the answer: [{ label, href, kind }]
+  links          Json?
+  /// draft documents this turn created: [{ entity, id, docNo, href }]
+  drafts         Json?
+  model          String?
+  stopReason     String?
+  inputTokens    Int?
+  outputTokens   Int?
+  latencyMs      Int?
+  error          String?
+
+  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+/// Each tool the model asked to run: input, output, whether permission allowed it.
+model AiToolCall {
+  id             String   @id @default(cuid())
+  createdAt      DateTime @default(now())
+  conversationId String?
+  /// set for one-shot AI jobs (bill scan, enquiry → quote, briefing)
+  job            String?
+  companyId      String
+  userId         String?
+  tool           String
+  input          Json
+  output         Json?
+  /// OK | DENIED | ERROR
+  status         String
+  error          String?
+  durationMs     Int?
+
+  conversation AiConversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt])
+  @@index([conversationId])
 }

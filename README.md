@@ -2,7 +2,7 @@
 
 Cloud ERP + CRM for **Sumesh Petroleum Pvt Ltd**, covering manufacturing, service and rental of transformer oil filtration plants. It replaces STERP.
 
-> Status: **Phase 4: Platform** (see `CHANGELOG.md`). The phase plan is in `docs/ROADMAP.md`.
+> Status: **Phase 5: AI** (see `CHANGELOG.md`). The phase plan is in `docs/ROADMAP.md`.
 
 ## Quick start (local)
 
@@ -41,6 +41,14 @@ Sign in as `owner@demo.sumesh.local` / `Demo@1234`. Other roles use the same pas
 3. **Payroll**: as owner, **People → Payroll**, open the draft run, **Approve**, **Post salary journal**, **Record payment**, then download the bank file and payslips.
 4. **Send**: open an approved quotation and click **Send**: e-mail attaches the PDF, WhatsApp sends a 14-day link. Everything sent is in **Settings → Messaging → Outbox**.
 5. **Print formats**, **Backups**, **Money → Tally export** and **Sell → Tenders** are in the menu; the command palette (Ctrl K) finds all of them.
+
+## Try the AI assistant (demo data)
+- Press **Alt+A** (or the assistant button in the top bar) and ask "Which machines are free next week?", "अगले हफ्ते कौन सी मशीन खाली है?" or "Draft a quote for a 6000 LPH double-stage plant for Demo Steel Works".
+- Sign in as `sales@` and ask who owes money: the assistant says the role has no access.
+- **Purchase bills → Scan bill**: upload a bill PDF; review the vendor, invoice and lines; save a draft bill.
+- **Quotations → From enquiry**: paste a customer e-mail to get a draft quotation with a covering letter.
+- **Insights → Owner briefing** and **Settings → AI assistant** (the log of every question and tool call).
+- Set `ANTHROPIC_API_KEY` and `AI_MODEL` to use Claude. Without them, the offline sandbox answers common questions with fixed rules.
 
 ## Docker
 

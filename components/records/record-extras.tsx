@@ -10,7 +10,7 @@ import type { AttachmentRow, LogRow } from "@/server/queries/record";
 
 const ACTION_TEXT: Record<string, string> = {
   create: "created this", update: "edited", status: "changed status", convert: "converted", cancel: "cancelled",
-  approve: "approved", reject: "rejected", attach: "attached a file", detach: "removed a file", import: "imported", print: "printed", send: "sent",
+  approve: "approved", reject: "rejected", attach: "attached a file", detach: "removed a file", import: "imported", print: "printed", send: "sent", ai_draft: "drafted with the AI assistant",
 };
 const fmt = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : typeof v === "object" ? JSON.stringify(v).slice(0, 60) : String(v));
 

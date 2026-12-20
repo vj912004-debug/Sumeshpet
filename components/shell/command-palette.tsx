@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { Command } from "cmdk";
 import { Dialog as D } from "radix-ui";
-import { ArrowRight, CornerDownLeft, FilePlus2, Moon, Rows3, Search, Sparkles, Sun, Bell } from "lucide-react";
+import { ArrowRight, CornerDownLeft, FilePlus2, Moon, Rows3, Search, Sparkles, Sun, Bell, ScanLine, MailOpen, Newspaper } from "lucide-react";
 import { CURRENT_PHASE, NAV } from "@/lib/nav";
 import { globalSearch, type SearchHit } from "@/server/actions/search";
 import { savePreferences } from "@/server/actions/preferences";
@@ -21,7 +21,7 @@ const groupClass = "[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pb-
 /** ⌘K / Ctrl+K — search anything, run actions, jump anywhere. */
 export function CommandPalette() {
   const router = useRouter();
-  const { paletteOpen: open, setPaletteOpen: setOpen, setAssistantOpen } = useUi();
+  const { paletteOpen: open, setPaletteOpen: setOpen, setAssistantOpen, askAssistant } = useUi();
   const { can } = usePermissions();
   const { resolvedTheme, setTheme } = useTheme();
   const [query, setQuery] = React.useState("");
@@ -84,6 +84,15 @@ export function CommandPalette() {
             <Command.List className="max-h-[60vh] overflow-y-auto p-1.5">
               <Command.Empty className="px-3 py-8 text-center text-sm text-muted">No results for “{query}”.</Command.Empty>
 
+              {query.trim().length >= 3 && (
+                <Command.Group heading="Assistant" className={groupClass} forceMount>
+                  <Command.Item forceMount value={`ask assistant ai ${query}`} onSelect={() => run(() => askAssistant(query.trim()))} className={itemClass}>
+                    <Sparkles /> <span className="truncate">Ask the assistant: “{query.trim()}”</span>
+                    <span className="ml-auto text-[11px] text-subtle">read-only · drafts</span>
+                  </Command.Item>
+                </Command.Group>
+              )}
+
               {hits.length > 0 && (
                 <Command.Group heading="Records" className={groupClass}>
                   {hits.map((h) => (
@@ -103,6 +112,24 @@ export function CommandPalette() {
                     {n.phase > CURRENT_PHASE && <span className="ml-auto text-[11px] text-subtle">Phase {n.phase}</span>}
                   </Command.Item>
                 ))}
+              </Command.Group>
+
+              <Command.Group heading="AI" className={groupClass}>
+                {can("buy.bill", "create") && (
+                  <Command.Item value="ai scan vendor bill invoice photo ocr purchase bill" onSelect={() => run(() => router.push("/buy/bills?scan=1"))} className={itemClass}>
+                    <ScanLine /> Scan a vendor bill into a draft purchase bill
+                  </Command.Item>
+                )}
+                {can("sell.quotation", "create") && (
+                  <Command.Item value="ai quote from enquiry email draft quotation paste" onSelect={() => run(() => router.push("/sell/quotations?enquiry=1"))} className={itemClass}>
+                    <MailOpen /> Draft a quotation from an enquiry e-mail
+                  </Command.Item>
+                )}
+                {can("insights.cockpit", "view") && (
+                  <Command.Item value="ai owner briefing daily summary" onSelect={() => run(() => router.push("/insights/briefing"))} className={itemClass}>
+                    <Newspaper /> Today’s owner briefing
+                  </Command.Item>
+                )}
               </Command.Group>
 
               <Command.Group heading="Go to" className={groupClass}>

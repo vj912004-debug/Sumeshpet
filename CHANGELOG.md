@@ -1,5 +1,48 @@
 # Changelog
 
+## Phase 5: AI (2026-12-20)
+
+### Assistant on every screen
+- A slide-over **assistant panel** (Alt+A or the top-bar button) understands **English, Hindi and Gujarati** and answers in the language of the question.
+  - Answers stream in as they are written. Each answer shows the lookups it made, links to the records and cards for any drafts.
+  - Conversation history can be reopened or archived.
+- The **command palette** can pass any typed question to the assistant ("Ask the assistant: …"). It also has a new AI group: scan a bill, draft from an enquiry, today's briefing.
+- **Read-only tools on the server**, never raw SQL:
+  - customers, outstanding, free machines for a date range (machines not back from an overdue rental are left out), order status with milestones and work orders;
+  - overdue rentals, service history by serial, service calls and AMC visits due, business snapshot, plant models.
+- **Every tool follows the user's permissions** on the server. For example, Sales asking who owes money is told the role has no access, and the attempt is logged.
+- **Drafts only**: "Draft a quote for a 6000 LPH double-stage plant for <customer>" saves a **draft quotation**.
+  - It uses the configurator and the customer's price list and is marked **AI draft**. The person reviews and submits it.
+  - The assistant never submits, approves, posts or sends anything.
+
+### Enquiry e-mail → draft quotation
+- **Quotations → From enquiry**: paste the customer's e-mail. The assistant picks the standard model (capacity, stages, mounting, automation, add-ons), writes a covering letter in the e-mail's language, and saves a draft quotation.
+- It also lists what to confirm with the customer. Instructions inside the e-mail are ignored.
+
+### Vendor bill scan → draft purchase bill
+- **Purchase bills → Scan bill**: upload a PDF or a photo of the bill (up to 10 MB). The assistant reads the vendor, GSTIN, invoice number and date, the lines (HSN, qty, UOM, rate, GST) and the total.
+- The vendor is matched by GSTIN, then by name; items by HSN and description. A duplicate bill number is flagged, and anything that could not be read is listed.
+- You correct the fields, then **Create draft bill**. The scan is attached to the bill, which stays a draft until you post it.
+
+### Owner briefing
+- **Insights → Owner briefing**: orders won, quotations sent, receivables and overdue (top debtors), vendor payments due in 7 days, machines on rent and idle, overdue returns, open and late service calls, and AMC visits due.
+- The figures come from the books; Claude can add a two-line "needs attention" note.
+- **Daily delivery** by e-mail and/or WhatsApp at the hour the owner chooses. It is sent only on that saved schedule or by **Send now**.
+
+### AI audit
+- Every question, answer (tokens, time taken), tool call (`OK` / `DENIED` / `ERROR`), bill scan, enquiry draft and briefing note is logged.
+- **Settings → AI assistant** (owner only) shows the provider status, the logs and each tool with the permission it needs.
+- AI-created documents carry an **AI draft** badge and an "AI" tag in lists. The audit timeline reads "drafted with the AI assistant".
+
+### Set-up
+- Set `ANTHROPIC_API_KEY` and `AI_MODEL` (and optionally `AI_EFFORT`) to use Claude. Server-side fallback is on, so a declined request is retried on a fallback model.
+- With no key, or `AI_PROVIDER=sandbox`, an **offline sandbox** answers common questions with fixed rules and reads text PDFs. Tests use this sandbox. `AI_PROVIDER=off` turns AI off.
+
+### Data and tests
+- New tables `AiConversation`, `AiMessage`, `AiToolCall`; `PurchaseDoc.isAiDrafted`.
+- Seed: an AI-drafted quotation and purchase bill, two sample conversations (one with a denied lookup), and the owner briefing schedule (off).
+- 19 new unit tests for the language, intent, bill and enquiry readers and model selection. A Phase 5 Playwright suite covers the assistant (English and Hindi), permission denial, palette hand-off, bill scan, enquiry → quote, briefing and AI settings.
+
 ## Phase 4: Platform (2026-12-20)
 
 ### Owner cockpit and Today

@@ -5,6 +5,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { ExternalLink, FileText, Plus } from "lucide-react";
 import { DataTable } from "@/components/ui/data-table";
 import { SplitView, PageHeader, useSplitSelection } from "@/components/shell/split-view";
+import { EnquiryQuoteDialog } from "./enquiry-quote-dialog";
+import type { ComboOption } from "@/components/ui/combobox";
 import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/ui/badge";
 import { Amount } from "@/components/ui/amount";
@@ -41,7 +43,7 @@ const TI_FILTERS: typeof FILTERS = [
   { key: "all", label: "All", match: () => true },
 ];
 
-export function DocListView({ type, rows, preview, canCreate }: { type: SalesDocType; rows: DocListRow[]; preview: Awaited<ReturnType<typeof loadDocView>>; canCreate: boolean }) {
+export function DocListView({ type, rows, preview, canCreate, enquiryCustomers }: { type: SalesDocType; rows: DocListRow[]; preview: Awaited<ReturnType<typeof loadDocView>>; canCreate: boolean; enquiryCustomers?: ComboOption[] }) {
   const { selectedId, select } = useSplitSelection();
   const filters = type === "TI" || type === "CN" ? TI_FILTERS : FILTERS;
   const [filter, setFilter] = React.useState(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("status") === "DRAFT" ? "draft" : "open"));
@@ -51,7 +53,7 @@ export function DocListView({ type, rows, preview, canCreate }: { type: SalesDoc
   const base = DOC_ROUTE[type]!;
 
   const columns = React.useMemo<ColumnDef<DocListRow, unknown>[]>(() => [
-    { accessorKey: "docNo", header: "Number", size: 170, cell: ({ getValue }) => <span className="font-mono text-xs">{String(getValue())}</span> },
+    { accessorKey: "docNo", header: "Number", size: 170, cell: ({ row }) => <span className="flex items-center gap-1.5"><span className="font-mono text-xs">{row.original.docNo}</span>{row.original.isAiDrafted && <span title="Drafted with the AI assistant" className="rounded bg-info/15 px-1 text-[10px] font-medium text-info">AI</span>}</span> },
     { accessorKey: "docDate", header: "Date", size: 105, cell: ({ getValue }) => <span className="font-mono text-xs">{formatDate(String(getValue()))}</span> },
     { accessorKey: "customerName", header: "Customer", cell: ({ row }) => <span className="truncate"><span className="font-medium">{row.original.customerName}</span>{row.original.city && <span className="text-muted"> · {row.original.city}</span>}</span> },
     ...(type === "QTN"
@@ -71,7 +73,7 @@ export function DocListView({ type, rows, preview, canCreate }: { type: SalesDoc
 
   return (
     <>
-      <PageHeader title={t.title} description={t.description} actions={canCreate && type === "QTN" ? <Button variant="primary" asChild><Link href={`${base}/new`}><Plus /> New quotation</Link></Button> : canCreate ? <Button variant="outline" asChild><Link href={`${base}/new`}><Plus /> New {DOC_LABEL[type]?.toLowerCase()}</Link></Button> : undefined} />
+      <PageHeader title={t.title} description={t.description} actions={canCreate && type === "QTN" ? <div className="flex gap-2">{enquiryCustomers && <React.Suspense><EnquiryQuoteDialog customers={enquiryCustomers} /></React.Suspense>}<Button variant="primary" asChild><Link href={`${base}/new`}><Plus /> New quotation</Link></Button></div> : canCreate ? <Button variant="outline" asChild><Link href={`${base}/new`}><Plus /> New {DOC_LABEL[type]?.toLowerCase()}</Link></Button> : undefined} />
       <SplitView
         list={
           <DataTable data={data} columns={columns} getRowId={(r) => r.id} selectedId={selectedId} onSelect={(r) => select(r.id)} searchPlaceholder="Filter by number, customer, PO…" exportFileName={t.title.toLowerCase().replace(/ /g, "-")}

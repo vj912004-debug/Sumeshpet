@@ -13,7 +13,7 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: `npx next start -p ${PORT}`,
-    env: { BETTER_AUTH_URL: `http://localhost:${PORT}`, AUTH_RATE_LIMIT: "off" },
+    env: { BETTER_AUTH_URL: `http://localhost:${PORT}`, AUTH_RATE_LIMIT: "off", AI_PROVIDER: "sandbox" },
     port: PORT,
     reuseExistingServer: false,
     timeout: 120_000,
