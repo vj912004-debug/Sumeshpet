@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 type Step = "upload" | "map" | "review" | "done";
 const STEPS: { key: Step; label: string }[] = [{ key: "upload", label: "Upload" }, { key: "map", label: "Match columns" }, { key: "review", label: "Check" }, { key: "done", label: "Import" }];
-const TARGET: Record<ImportType, string> = { customers: "/sell/customers", items: "/buy/items", vendors: "/buy/vendors" };
+const TARGET: Record<ImportType, string> = { customers: "/sell/customers", items: "/buy/items", vendors: "/buy/vendors", openingStock: "/buy/stock", receivables: "/money/ageing", payables: "/money/ageing?tab=payables", employees: "/people/employees" };
 
 export function ImportWizard({ allowed, initialType }: { allowed: ImportType[]; initialType?: ImportType }) {
   const [type, setType] = React.useState<ImportType | undefined>(initialType);

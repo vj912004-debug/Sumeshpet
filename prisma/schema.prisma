@@ -2832,3 +2832,28 @@ model Tender {
 
   @@index([companyId, status])
 }
+
+/// Bill-wise outstanding migrated from STERP: ages like an invoice or bill and takes receipt / payment allocations.
+model OpeningBill {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  companyId   String
+
+  /// CUSTOMER | VENDOR
+  partyType  String
+  partyId    String
+  partyName  String
+  billNo     String
+  billDate   DateTime @db.Date
+  dueDate    DateTime @db.Date
+  /// signed: negative = advance / on-account credit
+  amount     Decimal  @db.Decimal(18, 2)
+  paidAmount Decimal  @default(0) @db.Decimal(18, 2)
+  source     String   @default("STERP")
+  journalId  String?
+
+  @@unique([companyId, partyType, partyId, billNo])
+  @@index([companyId, partyType])
+}
