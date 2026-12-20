@@ -139,6 +139,10 @@ model User {
   /// "comfortable" | "compact"
   density     String    @default("comfortable")
   lastLoginAt DateTime?
+  /// Customer portal login: set for portal users only (never staff). Portal users see only this customer's records.
+  customerId  String?
+  /// Per-user notification channels, e.g. {"approval":{"email":true,"whatsapp":false}}
+  notifyPrefs Json?
 
   company       Company?       @relation(fields: [companyId], references: [id])
   branch        Branch?        @relation("UserDefaultBranch", fields: [branchId], references: [id])
@@ -148,6 +152,7 @@ model User {
   notifications Notification[]
 
   @@index([companyId])
+  @@index([customerId])
   @@map("user")
 }
 
@@ -2453,4 +2458,377 @@ model BankStatementLine {
 
   @@index([statementId])
   @@index([journalLineId])
+}
+
+// ═════════════════════════════════════════════════════════════
+// Phase 4 — People (HR & payroll)
+// ═════════════════════════════════════════════════════════════
+
+model Employee {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  branchId    String?
+
+  code         String
+  name         String
+  designation  String
+  /// PRODUCTION | SERVICE | RENTAL | STORES | PURCHASE | SALES | ACCOUNTS | ADMIN
+  department   String
+  phone        String?
+  email        String?
+  joinDate     DateTime  @db.Date
+  exitDate     DateTime? @db.Date
+  dob          DateTime? @db.Date
+  gender       String?
+  pan          String?
+  uan          String?
+  esicNo       String?
+  bankName     String?
+  bankAccount  String?
+  ifsc         String?
+  /// optional links to a login and a technician profile
+  userId       String?   @unique
+  technicianId String?   @unique
+
+  // Monthly salary structure (hidden from roles without Employee.salary)
+  basic             Decimal @default(0) @db.Decimal(12, 2)
+  hra               Decimal @default(0) @db.Decimal(12, 2)
+  conveyance        Decimal @default(0) @db.Decimal(12, 2)
+  specialAllowance  Decimal @default(0) @db.Decimal(12, 2)
+  /// paid per day spent at a customer site (technicians)
+  siteAllowanceRate Decimal @default(0) @db.Decimal(12, 2)
+  /// monthly TDS on salary, as declared
+  monthlyTds        Decimal @default(0) @db.Decimal(12, 2)
+  pfApplicable      Boolean @default(true)
+  esiApplicable     Boolean @default(true)
+  ptApplicable      Boolean @default(true)
+  isActive          Boolean @default(true)
+
+  attendance AttendanceDay[]
+  leaves     LeaveRequest[]
+  payLines   PayrollLine[]
+
+  @@unique([companyId, code])
+  @@index([companyId, isActive])
+}
+
+model AttendanceDay {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  companyId   String
+  employeeId  String
+  date        DateTime @db.Date
+  /// P present | A absent | H half day | L on leave | W weekly off | O holiday
+  status      String
+  /// worked at a customer site (site allowance)
+  atSite      Boolean  @default(false)
+  otHours     Decimal  @default(0) @db.Decimal(5, 2)
+  note        String?
+  /// MANUAL | LEAVE | TECH (from site reports)
+  source      String   @default("MANUAL")
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, date])
+  @@index([companyId, date])
+}
+
+model LeaveRequest {
+  id            String    @id @default(cuid())
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  createdById   String?
+  companyId     String
+  employeeId    String
+  /// CL | SL | EL | LOP
+  leaveType     String
+  fromDate      DateTime  @db.Date
+  toDate        DateTime  @db.Date
+  halfDay       Boolean   @default(false)
+  days          Decimal   @db.Decimal(5, 1)
+  reason        String
+  /// PENDING | APPROVED | REJECTED | CANCELLED
+  status        String    @default("PENDING")
+  decidedById   String?
+  decidedByName String?
+  decidedAt     DateTime?
+  decisionNote  String?
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status])
+  @@index([employeeId])
+}
+
+model Holiday {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  companyId String
+  date      DateTime @db.Date
+  name      String
+
+  @@unique([companyId, date])
+}
+
+model PayrollRun {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  branchId    String?
+  fyId        String?
+
+  docNo            String
+  /// yyyy-mm
+  period           String
+  /// DRAFT | APPROVED | POSTED | CANCELLED
+  status           String    @default("DRAFT")
+  employees        Int       @default(0)
+  gross            Decimal   @default(0) @db.Decimal(14, 2)
+  deductions       Decimal   @default(0) @db.Decimal(14, 2)
+  net              Decimal   @default(0) @db.Decimal(14, 2)
+  employerCost     Decimal   @default(0) @db.Decimal(14, 2)
+  approvedById     String?
+  approvedByName   String?
+  approvedAt       DateTime?
+  postedAt         DateTime?
+  journalEntryId   String?
+  paidAt           DateTime?
+  paymentJournalId String?
+  note             String?
+
+  lines PayrollLine[]
+
+  @@unique([companyId, period])
+}
+
+model PayrollLine {
+  id         String @id @default(cuid())
+  runId      String
+  employeeId String
+  empCode    String
+  empName    String
+  department String
+
+  daysInMonth Int
+  paidDays    Decimal @db.Decimal(5, 1)
+  lopDays     Decimal @default(0) @db.Decimal(5, 1)
+  siteDays    Int     @default(0)
+  otHours     Decimal @default(0) @db.Decimal(6, 2)
+
+  basic            Decimal @db.Decimal(12, 2)
+  hra              Decimal @db.Decimal(12, 2)
+  conveyance       Decimal @db.Decimal(12, 2)
+  specialAllowance Decimal @db.Decimal(12, 2)
+  siteAllowance    Decimal @db.Decimal(12, 2)
+  otPay            Decimal @default(0) @db.Decimal(12, 2)
+  gross            Decimal @db.Decimal(12, 2)
+
+  pfEmployee      Decimal @db.Decimal(12, 2)
+  esiEmployee     Decimal @db.Decimal(12, 2)
+  pt              Decimal @db.Decimal(12, 2)
+  tds             Decimal @db.Decimal(12, 2)
+  otherDeduction  Decimal @default(0) @db.Decimal(12, 2)
+  totalDeductions Decimal @db.Decimal(12, 2)
+  net             Decimal @db.Decimal(12, 2)
+
+  pfEmployer  Decimal @db.Decimal(12, 2)
+  /// part of employer PF that goes to pension (EPS)
+  epsEmployer Decimal @default(0) @db.Decimal(12, 2)
+  esiEmployer Decimal @db.Decimal(12, 2)
+  note        String?
+
+  run      PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employee Employee   @relation(fields: [employeeId], references: [id])
+
+  @@unique([runId, employeeId])
+}
+
+// ═════════════════════════════════════════════════════════════
+// Phase 4 — Platform: print formats, messaging, backups, imports, portal, reports
+// ═════════════════════════════════════════════════════════════
+
+/// Letterhead / print format. docGroup: SALES (quotes…invoices) | PURCHASE | SIMPLE (challans, certificates, slips).
+model PrintTemplate {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+
+  name      String
+  docGroup  String
+  isDefault Boolean @default(false)
+  /// layout settings (accent, logo, header lines, footer, toggles), validated by lib/print-template
+  settings  Json
+  isActive  Boolean @default(true)
+
+  @@index([companyId, docGroup])
+}
+
+/// Message template for e-mail and WhatsApp. Body uses {{placeholders}}.
+model MessageTemplate {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+  companyId   String
+
+  key              String
+  /// EMAIL | WHATSAPP
+  channel          String
+  name             String
+  subject          String?
+  body             String
+  /// approved WhatsApp template name at the provider (Business API needs pre-approved templates)
+  providerTemplate String?
+  isActive         Boolean @default(true)
+
+  @@unique([companyId, key, channel])
+}
+
+/// Outbox and log of every e-mail and WhatsApp message.
+model MessageLog {
+  id            String   @id @default(cuid())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  createdById   String?
+  createdByName String?
+  companyId     String
+
+  channel     String
+  toAddress   String
+  toName      String?
+  templateKey String?
+  subject     String?
+  body        String
+  /// links shared in the message (e.g. a PDF)
+  linkUrl     String?
+  /// QUEUED | SENT | FAILED | SKIPPED
+  status      String    @default("QUEUED")
+  provider    String?
+  providerRef String?
+  error       String?
+  attempts    Int       @default(0)
+  sentAt      DateTime?
+  entity      String?
+  entityId    String?
+
+  @@index([companyId, createdAt])
+  @@index([status])
+  @@index([entity, entityId])
+}
+
+model BackupRecord {
+  id              String    @id @default(cuid())
+  createdAt       DateTime  @default(now())
+  companyId       String?
+  /// SCHEDULED | MANUAL
+  trigger         String
+  /// RUNNING | OK | FAILED
+  status          String    @default("RUNNING")
+  fileName        String?
+  storageKey      String?
+  sizeBytes       BigInt?
+  finishedAt      DateTime?
+  error           String?
+  requestedByName String?
+}
+
+/// Saved column mapping for Excel/STERP imports.
+model ImportMapping {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  companyId   String
+  importType  String
+  name        String
+  /// "STERP" | "TALLY" | "OTHER"
+  source      String   @default("OTHER")
+  mapping     Json
+
+  @@unique([companyId, importType, name])
+}
+
+/// Saved list filter ("My open quotes"), per user, optionally shared.
+model SavedFilter {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  companyId String
+  userId    String
+  path      String
+  name      String
+  query     String
+  shared    Boolean  @default(false)
+
+  @@index([companyId, path])
+}
+
+/// Scheduled e-mail report from the report library.
+model ScheduledReport {
+  id            String    @id @default(cuid())
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  createdById   String?
+  createdByName String?
+  companyId     String
+  reportKey     String
+  name          String
+  /// DAILY | WEEKLY | MONTHLY
+  frequency     String
+  /// 0-6 for weekly (Mon=1), 1-28 for monthly
+  dayOf         Int?
+  hour          Int       @default(8)
+  recipients    String
+  params        Json?
+  isActive      Boolean   @default(true)
+  lastRunAt     DateTime?
+  nextRunAt     DateTime?
+  lastStatus    String?
+}
+
+/// Tender register with EMD / bank guarantee tracking (optional module).
+model Tender {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  updatedById String?
+  companyId   String
+  branchId    String?
+
+  tenderNo       String
+  title          String
+  authority      String
+  customerId     String?
+  portal         String?
+  publishedOn    DateTime? @db.Date
+  dueDate        DateTime  @db.Date
+  estimatedValue Decimal   @default(0) @db.Decimal(16, 2)
+  quotedValue    Decimal?  @db.Decimal(16, 2)
+  /// PREPARING | SUBMITTED | WON | LOST | CANCELLED
+  status         String    @default("PREPARING")
+  emdAmount      Decimal   @default(0) @db.Decimal(14, 2)
+  /// DD | BG | ONLINE | EXEMPT
+  emdMode        String?
+  emdRef         String?
+  emdRefundedOn  DateTime? @db.Date
+  bgNo           String?
+  bgBank         String?
+  bgAmount       Decimal?  @db.Decimal(14, 2)
+  bgExpiry       DateTime? @db.Date
+  quotationId    String?
+  notes          String?
+
+  @@index([companyId, status])
 }

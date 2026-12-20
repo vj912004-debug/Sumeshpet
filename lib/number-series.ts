@@ -68,6 +68,8 @@ export const DOC_TYPES = {
   CN: { code: "CN", prefix: "CN", label: "Credit Note" },
   PAY: { code: "PAY", prefix: "PAY", label: "Vendor Payment" },
   JV: { code: "JV", prefix: "JV", label: "Journal Voucher" },
+  PR: { code: "PR", prefix: "PR", label: "Payroll Run" },
+  TND: { code: "TND", prefix: "TND", label: "Tender" },
 } as const;
 
 export type DocTypeCode = keyof typeof DOC_TYPES;

@@ -13,6 +13,11 @@ const D = (v: Decimal.Value | { toString(): string } | null | undefined) => new 
 export async function ensureCoa(tx: Tx, companyId: string) {
   const existing = await tx.ledgerAccount.findMany({ where: { companyId }, select: { code: true, id: true } });
   const byCode = new Map(existing.map((a) => [a.code, a.id]));
+  const missingKind = await tx.ledgerAccount.findMany({ where: { companyId, isSystem: true, kind: null }, select: { id: true, code: true } });
+  for (const m of missingKind) {
+    const def = DEFAULT_COA.find((a) => a.code === m.code && a.kind);
+    if (def) await tx.ledgerAccount.update({ where: { id: m.id }, data: { kind: def.kind } });
+  }
   for (const a of DEFAULT_COA) {
     if (byCode.has(a.code)) continue;
     const created = await tx.ledgerAccount.create({ data: { companyId, code: a.code, name: a.name, group: a.group, isGroup: !!a.isGroup, kind: a.kind ?? null, isSystem: true, parentId: a.parent ? byCode.get(a.parent) ?? null : null } });
@@ -31,7 +36,8 @@ export async function ensureCoa(tx: Tx, companyId: string) {
 
 async function accountIds(tx: Tx, companyId: string) {
   let rows = await tx.ledgerAccount.findMany({ where: { companyId, kind: { not: null } }, select: { id: true, kind: true } });
-  if (!rows.some((r) => r.kind === "DEBTORS")) {
+  const known = new Set(rows.map((r) => r.kind));
+  if (DEFAULT_COA.some((a) => a.kind && !known.has(a.kind))) {
     await ensureCoa(tx, companyId);
     rows = await tx.ledgerAccount.findMany({ where: { companyId, kind: { not: null } }, select: { id: true, kind: true } });
   }
