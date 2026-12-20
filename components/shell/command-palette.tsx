@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { Command } from "cmdk";
 import { Dialog as D } from "radix-ui";
-import { ArrowRight, CornerDownLeft, FilePlus2, Moon, Rows3, Search, Sparkles, Sun } from "lucide-react";
+import { ArrowRight, CornerDownLeft, FilePlus2, Moon, Rows3, Search, Sparkles, Sun, Bell } from "lucide-react";
 import { CURRENT_PHASE, NAV } from "@/lib/nav";
 import { globalSearch, type SearchHit } from "@/server/actions/search";
 import { savePreferences } from "@/server/actions/preferences";
@@ -122,6 +122,9 @@ export function CommandPalette() {
               </Command.Group>
 
               <Command.Group heading="Preferences" className={groupClass}>
+                <Command.Item value="notifications alerts inbox email whatsapp preferences" onSelect={() => run(() => router.push("/notifications"))} className={itemClass}>
+                  <Bell /> Notifications & alert settings
+                </Command.Item>
                 <Command.Item
                   value="toggle theme dark light mode"
                   onSelect={() =>

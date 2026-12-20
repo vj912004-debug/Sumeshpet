@@ -111,11 +111,26 @@ export async function globalSearch(q: string): Promise<SearchHit[]> {
     const sd = await prisma.stockDoc.findMany({ where: { companyId: co, OR: [{ docNo: contains }, { partyName: contains }, { vehicleNo: contains }] }, orderBy: { docDate: "desc" }, take: 4, select: { id: true, docNo: true, docType: true, partyName: true } });
     hits.push(...sd.map((d) => ({ id: d.id, kind: d.docType === "GATEPASS" ? "Gate pass" : "Stock doc", title: `${d.docNo}${d.partyName ? ` · ${d.partyName}` : ""}`, href: `/buy/stock?tab=${d.docType === "GATEPASS" ? "gatepasses" : "movements"}&doc=${d.id}` })));
   })());
+  if (can(p, "sell.tender")) tasks.push((async () => {
+    const ts = await prisma.tender.findMany({ where: { companyId: co, OR: [{ tenderNo: contains }, { title: contains }, { authority: contains }, { bgNo: contains }] }, orderBy: { dueDate: "desc" }, take: 4 });
+    hits.push(...ts.map((t) => ({ id: t.id, kind: "Tender", title: `${t.tenderNo} · ${t.title}`, subtitle: `${t.authority} · due ${formatDate(t.dueDate)}`, href: `/sell/tenders?id=${t.id}` })));
+  })());
+  if (can(p, "people.employee")) tasks.push((async () => {
+    const es = await prisma.employee.findMany({ where: { companyId: co, OR: [{ name: contains }, { code: contains }, { phone: contains }] }, orderBy: { name: "asc" }, take: 4, select: { id: true, name: true, code: true, designation: true, isActive: true } });
+    hits.push(...es.map((e) => ({ id: e.id, kind: "Employee", title: `${e.code} · ${e.name}`, subtitle: [e.designation, e.isActive ? null : "left"].filter(Boolean).join(" · ") || undefined, href: `/people/employees?id=${e.id}` })));
+  })());
+  if (can(p, "insights.reports")) tasks.push((async () => {
+    // a machine serial: offer the machine history
+    const raw = q.trim();
+    const wo = raw.length >= 4 ? await prisma.workOrder.findFirst({ where: { companyId: co, OR: [{ serialNos: { has: raw } }, { serialNos: { has: raw.toUpperCase() } }] }, select: { serialNos: true } }) : null;
+    const serial = wo?.serialNos.find((s) => s.toUpperCase() === raw.toUpperCase());
+    if (serial) hits.push({ id: `mh-${serial}`, kind: "Machine", title: `History of serial ${serial}`, subtitle: "Build, dispatch, warranty, service and rentals", href: `/insights/machines?serial=${encodeURIComponent(serial)}` });
+  })());
   await Promise.all(tasks);
 
   if (can(user.permissions, "settings.users")) {
     const users = await prisma.user.findMany({
-      where: { companyId: user.companyId, OR: [{ name: contains }, { email: contains }] },
+      where: { companyId: user.companyId, customerId: null, OR: [{ name: contains }, { email: contains }] },
       take: 5,
       include: { role: true },
     });

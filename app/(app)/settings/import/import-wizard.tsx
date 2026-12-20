@@ -5,12 +5,12 @@ import { toast } from "sonner";
 import { CheckCircle2, Download, FileSpreadsheet, Loader2, ShieldCheck, Upload, XCircle, AlertTriangle } from "lucide-react";
 import { PageHeader } from "@/components/shell/split-view";
 import { Button } from "@/components/ui/button";
-import { NativeSelect } from "@/components/ui/input";
+import { Input, NativeSelect } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/overlay";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IMPORT_SPECS, autoMap, type ImportType } from "@/lib/import-specs";
-import { parseImportFile, runImport, type ImportRowResult } from "@/server/actions/import";
+import { listImportMappings, parseImportFile, runImport, saveImportMapping, type ImportRowResult } from "@/server/actions/import";
 import { cn } from "@/lib/utils";
 
 type Step = "upload" | "map" | "review" | "done";
@@ -28,6 +28,22 @@ export function ImportWizard({ allowed, initialType }: { allowed: ImportType[]; 
   const [results, setResults] = React.useState<ImportRowResult[]>([]);
   const [importDuplicates, setImportDuplicates] = React.useState(false);
   const fileRef = React.useRef<HTMLInputElement>(null);
+  const [detected, setDetected] = React.useState<ImportType | null>(null);
+  const [saved, setSaved] = React.useState<{ id: string; name: string; source: string; mapping: Record<string, string> }[]>([]);
+  const [mapName, setMapName] = React.useState("");
+
+  React.useEffect(() => {
+    if (!type) return;
+    let live = true;
+    void listImportMappings(type).then((r) => { if (live && r.ok) setSaved(r.data ?? []); });
+    return () => { live = false; };
+  }, [type]);
+
+  /** Prefer a saved mapping whose columns all exist in this file; otherwise match by heading. */
+  const bestMapping = (t: ImportType, hs: string[], list = saved) => {
+    const fit = list.find((m) => Object.values(m.mapping).every((h) => hs.includes(h)));
+    return fit ? { mapping: { ...autoMap(t, hs), ...fit.mapping }, name: fit.name } : { mapping: autoMap(t, hs), name: "" };
+  };
 
   if (!type) return <EmptyState icon={FileSpreadsheet} title="Nothing to import" description="Your role cannot create customers, items or vendors." />;
   const spec = IMPORT_SPECS[type];
@@ -38,7 +54,10 @@ export function ImportWizard({ allowed, initialType }: { allowed: ImportType[]; 
     const r = await parseImportFile(fd);
     setBusy(false);
     if (!r.ok) return void toast.error(r.error);
-    setFileName(f.name); setHeaders(r.data!.headers); setRows(r.data!.rows); setMapping(autoMap(type, r.data!.headers));
+    const best = bestMapping(type, r.data!.headers);
+    setFileName(f.name); setHeaders(r.data!.headers); setRows(r.data!.rows); setMapping(best.mapping); setMapName(best.name);
+    if (best.name) toast.info(`Using saved mapping "${best.name}"`);
+    setDetected(r.data!.detected && r.data!.detected !== type && allowed.includes(r.data!.detected) ? r.data!.detected : null);
     if (r.data!.truncated) toast.warning("Only the first 5,000 rows were read. Split larger files.");
     setStep("map");
   };
@@ -51,12 +70,27 @@ export function ImportWizard({ allowed, initialType }: { allowed: ImportType[]; 
     setStep(dryRun ? "review" : "done");
     if (!dryRun) toast.success(`${r.data!.results.filter((x) => x.status === "created" || x.status === "updated").length} rows imported`);
   };
+  const switchType = async (t: ImportType) => {
+    setType(t); setDetected(null);
+    const r = await listImportMappings(t);
+    const list = r.ok ? r.data ?? [] : [];
+    setSaved(list);
+    const best = bestMapping(t, headers, list);
+    setMapping(best.mapping); setMapName(best.name);
+  };
+  const saveMapping = async () => {
+    const r = await saveImportMapping(type, mapName, fileName, mapping);
+    if (!r.ok) return void toast.error(r.error);
+    toast.success(`Mapping "${mapName}" saved for next time`);
+    const l = await listImportMappings(type);
+    if (l.ok) setSaved(l.data ?? []);
+  };
   const count = (s: ImportRowResult["status"]) => results.filter((r) => r.status === s).length;
   const good = count("created") + count("updated") + (importDuplicates ? count("duplicate") : 0);
 
   return (
     <>
-      <PageHeader title="Import from Excel" description="Bring customers, items and vendors over from STERP or any spreadsheet. Every row passes the same checks as the forms." />
+      <PageHeader title="Import from Excel" description="Bring masters, opening stock, bill-wise receivables and payables, and employees over from STERP or any spreadsheet. Every row passes the same checks as the forms." />
       <ol className="mb-5 flex items-center gap-2 text-sm" aria-label="Import steps">
         {STEPS.map((s, i) => {
           const idx = STEPS.findIndex((x) => x.key === step);
@@ -91,7 +125,21 @@ export function ImportWizard({ allowed, initialType }: { allowed: ImportType[]; 
 
       {step === "map" && (
         <div className="max-w-3xl space-y-4">
-          <p className="text-sm text-muted"><FileSpreadsheet className="mr-1 inline size-4" /><b className="text-foreground">{fileName}</b> · {rows.length.toLocaleString("en-IN")} rows · {headers.length} columns</p>
+          <p className="text-sm text-muted"><FileSpreadsheet className="mr-1 inline size-4" /><b className="text-foreground">{fileName}</b> · {rows.length.toLocaleString("en-IN")} rows · {headers.length} columns · importing <b className="text-foreground">{spec.title.toLowerCase()}</b></p>
+          {detected && (
+            <div className="flex flex-wrap items-center gap-2 rounded-md border border-info/40 bg-info-soft px-3 py-2 text-sm" role="status">
+              <AlertTriangle className="size-4 text-info" aria-hidden /> This file looks like <b>{IMPORT_SPECS[detected].title.toLowerCase()}</b>.
+              <Button size="sm" className="ml-auto" onClick={() => void switchType(detected)}>Import as {IMPORT_SPECS[detected].title.toLowerCase()}</Button>
+              <Button size="sm" variant="ghost" onClick={() => setDetected(null)}>Keep {spec.title.toLowerCase()}</Button>
+            </div>
+          )}
+          {saved.length > 0 && (
+            <label className="flex items-center gap-2 text-sm text-muted">Saved mapping
+              <NativeSelect className="h-8 w-64" value={saved.find((m) => m.name === mapName)?.id ?? ""} onChange={(e) => { const m = saved.find((x) => x.id === e.target.value); if (m) { setMapping({ ...autoMap(type, headers), ...Object.fromEntries(Object.entries(m.mapping).filter(([, h]) => headers.includes(h))) }); setMapName(m.name); } }}>
+                <option value="">— match by heading —</option>{saved.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </NativeSelect>
+            </label>
+          )}
           <div className="overflow-hidden rounded-lg border border-border">
             <table className="w-full text-sm">
               <thead className="bg-surface-2 text-left text-xs text-muted"><tr><th className="px-3 py-2">Field</th><th className="px-3 py-2">Column in your file</th><th className="px-3 py-2">First row</th></tr></thead>
@@ -109,6 +157,10 @@ export function ImportWizard({ allowed, initialType }: { allowed: ImportType[]; 
                 ))}
               </tbody>
             </table>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input aria-label="Mapping name" className="h-8 w-56" placeholder="Name this mapping, e.g. STERP export" value={mapName} onChange={(e) => setMapName(e.target.value)} />
+            <Button size="sm" disabled={!mapName.trim()} onClick={() => void saveMapping()}>Save mapping</Button>
           </div>
           <div className="flex gap-2">
             <Button variant="ghost" onClick={() => setStep("upload")}>Back</Button>

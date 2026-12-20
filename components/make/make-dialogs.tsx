@@ -1,4 +1,5 @@
 "use client";
+import { SendDocumentDialog } from "@/components/records/send-document-dialog";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -142,6 +143,7 @@ const FIELDS: { k: keyof TcLike; label: string; unit: string; hint?: string }[] 
 
 /** Factory acceptance test of one machine (one certificate per serial number). */
 export function TestCertDialog({ tc, serials, onClose, onCancelCert }: { tc: TcLike | null; serials: string[]; onClose: () => void; onCancelCert?: () => void }) {
+  const [sendOpen, setSendOpen] = React.useState(false);
   const router = useRouter();
   const [v, setV] = React.useState<TcLike | null>(tc);
   const [busy, setBusy] = React.useState(false);
@@ -186,6 +188,8 @@ export function TestCertDialog({ tc, serials, onClose, onCancelCert }: { tc: TcL
           <div className="flex justify-end gap-2">
             {done && tc.status === "ISSUED" && onCancelCert && <Button variant="ghost" className="mr-auto text-danger" onClick={onCancelCert}>Cancel certificate</Button>}
             {done && v.id && <Button variant="outline" asChild><a href={`/api/make/test-certs/${v.id}/pdf`} target="_blank" rel="noreferrer">Certificate PDF</a></Button>}
+            {done && v.id && tc.status === "ISSUED" && <Button variant="outline" onClick={() => setSendOpen(true)}>Send</Button>}
+            {v.id && <SendDocumentDialog open={sendOpen} onOpenChange={setSendOpen} kind="tc" id={v.id} pdfHref={`/api/make/test-certs/${v.id}/pdf`} />}
             <Button variant="ghost" onClick={onClose}>{done ? "Close" : "Cancel"}</Button>
             {!done && <>
               <Button variant="outline" disabled={busy} onClick={() => void save(false)}>Save results</Button>

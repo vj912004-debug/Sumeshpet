@@ -1,4 +1,5 @@
 "use client";
+import { useNewParam } from "@/components/serve/common";
 import * as React from "react";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -31,7 +32,7 @@ const lastMonth = () => { const [y, m] = todayIst().split("-").map(Number); retu
 export function PayrollView({ runs, run, extras, banks, perms }: { runs: Run[]; run: PayrollRunView | null; extras: { logs: LogRow[]; attachments: AttachmentRow[] } | null; banks: { value: string; label: string }[]; perms: Perms }) {
   const { selectedId, select } = useSplitSelection();
   const { run: act, busy } = useAction();
-  const [gen, setGen] = React.useState(false);
+  const [gen, setGen] = useNewParam(perms.create);
   const [period, setPeriod] = React.useState(lastMonth());
   const [warnings, setWarnings] = React.useState<string[]>([]);
   const columns = React.useMemo<ColumnDef<Run, unknown>[]>(() => [

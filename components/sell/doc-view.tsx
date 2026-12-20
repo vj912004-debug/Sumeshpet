@@ -3,13 +3,14 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Ban, Check, CheckCheck, ChevronDown, FileDown, GitBranch, Loader2, Mail, MessageSquare, Pencil, Printer, Send, ThumbsDown, X, XCircle, Plus, Trash2, Clock } from "lucide-react";
+import { ArrowLeft, Ban, Check, CheckCheck, ChevronDown, GitBranch, Loader2, Pencil, Printer, Send, ThumbsDown, X, XCircle, Plus, Trash2, Clock } from "lucide-react";
 import Decimal from "decimal.js";
 import { Button } from "@/components/ui/button";
 import { Badge, StatusPill } from "@/components/ui/badge";
 import { Amount } from "@/components/ui/amount";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
+import { SendDocumentDialog } from "@/components/records/send-document-dialog";
 import { Checkbox, Dialog, DialogContent, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/overlay";
 import { DocChainStrip, type ChainNode } from "@/components/ui/doc-chain";
 import { NextBestActionBar, type NextAction } from "@/components/ui/next-action";
@@ -276,7 +277,7 @@ export function DocView({ data }: { data: ViewData }) {
       <ReasonDialog kind={reason} onClose={() => setReason(null)} onConfirm={(text) => act(reason!, () => docActionAction(doc.id, reason!, text), reason === "cancel" ? "Document cancelled" : "Marked as lost")} />
       <DecideDialog d={decide} onClose={() => setDecide(null)} onConfirm={(comment) => act("decide", () => decideApprovalAction(decide!.id, decide!.approve, comment), decide!.approve ? "Approved" : "Rejected — sent back to draft")} />
       {type === "TI" && money && <InvoiceDialogs open={invDialog} onClose={() => setInvDialog(null)} docId={doc.id} docDate={doc.docDate} status={doc.status} money={money} lines={lines} act={inv.act} />}
-      <SendDialog open={sendOpen} onOpenChange={setSendOpen} doc={doc} pdfHref={pdfHref} canMark={can("markSent") && perms.edit} onSent={() => act("send", () => docActionAction(doc.id, "markSent"), "Marked as sent")} />
+      <SendDocumentDialog open={sendOpen} onOpenChange={setSendOpen} kind="doc" id={doc.id} pdfHref={pdfHref} />
     </div>
   );
 }
@@ -370,27 +371,6 @@ function DecideDialog({ d, onClose, onConfirm }: { d: { id: string; approve: boo
           <Field label={d?.approve ? "Comment (optional)" : "What should change?"} htmlFor="dc-c" required={!d?.approve}><Textarea id="dc-c" autoFocus rows={3} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
           <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Back</Button><Button type="submit" variant={d?.approve ? "primary" : "danger"} disabled={!d?.approve && comment.trim().length < 3}>{d?.approve ? "Approve" : "Reject"}</Button></div>
         </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function SendDialog({ open, onOpenChange, doc, pdfHref, canMark, onSent }: { open: boolean; onOpenChange: (v: boolean) => void; doc: ViewData["doc"]; pdfHref: string; canMark: boolean; onSent: () => Promise<void> }) {
-  const label = DOC_LABEL[doc.docType] ?? "Document";
-  const msg = `Dear Sir/Madam,\n\nPlease find our ${label.toLowerCase()} ${doc.docNo} dated ${formatDate(doc.docDate)} for ${formatINR(doc.grandTotal)}${doc.subject ? ` — ${doc.subject}` : ""}.\n\nThe PDF is attached.\n\nRegards,\nSumesh Petroleum Pvt Ltd`;
-  const after = async () => { if (canMark) await onSent(); onOpenChange(false); };
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={`Send ${doc.docNo}`} description="Download the PDF and attach it — the message is ready to paste or opens pre-filled.">
-        <div className="space-y-3">
-          <Textarea aria-label="Message" rows={7} readOnly value={msg} className="text-xs" />
-          <div className="grid grid-cols-3 gap-2">
-            <Button variant="outline" asChild><a href={`${pdfHref}?download=1`}><FileDown /> PDF</a></Button>
-            <Button variant="outline" onClick={() => { window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank", "noopener"); void after(); }}><MessageSquare /> WhatsApp</Button>
-            <Button variant="outline" onClick={() => { window.location.href = `mailto:?subject=${encodeURIComponent(`${label} ${doc.docNo} — Sumesh Petroleum`)}&body=${encodeURIComponent(msg)}`; void after(); }}><Mail /> Email</Button>
-          </div>
-          {canMark && <p className="text-xs text-muted">Opening WhatsApp or email marks the document as sent.</p>}
-        </div>
       </DialogContent>
     </Dialog>
   );

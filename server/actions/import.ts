@@ -19,7 +19,7 @@ import { isFieldHidden } from "@/lib/permissions";
 import { run, serviceCtx, type ActionResult } from "./_util";
 import type { CustomerInput, ItemInput, VendorInput } from "@/lib/schemas/masters";
 
-export async function parseImportFile(form: FormData): Promise<ActionResult<{ headers: string[]; rows: Record<string, string>[]; truncated: boolean }>> {
+export async function parseImportFile(form: FormData): Promise<ActionResult<{ headers: string[]; rows: Record<string, string>[]; truncated: boolean; detected: ImportType | null }>> {
   return run(async () => {
     const type = String(form.get("type")) as ImportType;
     const spec = IMPORT_SPECS[type];

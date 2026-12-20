@@ -1,9 +1,10 @@
 "use client";
+import { SendDocumentDialog } from "@/components/records/send-document-dialog";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Ban, FileDown, FlaskConical, Loader2, Pencil, Plus, Send } from "lucide-react";
+import { Ban, FileDown, FlaskConical, Loader2, Pencil, Plus, Send, Mail } from "lucide-react";
 import { DataTable } from "@/components/ui/data-table";
 import { SplitView, PageHeader, useSplitSelection } from "@/components/shell/split-view";
 import { Button } from "@/components/ui/button";
@@ -70,6 +71,7 @@ export function LabList({ rows, preview, params, customers, equipment, canCreate
 function LabView({ data, onEdit }: { data: LabDetail; onEdit: () => void }) {
   const { run, busy } = useAction();
   const [cancel, setCancel] = React.useState(false);
+  const [sendOpen, setSendOpen] = React.useState(false);
   const l = data.lab;
   const actions: NextAction[] = [];
   if (l.status === "DRAFT" && data.perms.approve) actions.push({ label: "Issue report", icon: Send, primary: true, onClick: () => void run(() => labAction(l.id, { op: "issue" }), { success: "Lab report issued" }) });
@@ -81,9 +83,11 @@ function LabView({ data, onEdit }: { data: LabDetail; onEdit: () => void }) {
         <span className={cn("text-sm font-semibold", VERDICT_TONE[l.verdict])}>{VERDICT_LABEL[l.verdict as Verdict]}</span>
         <div className="ml-auto flex gap-2">
           <Button variant="outline" size="sm" asChild><a href={`/api/serve/lab/${l.id}/pdf`} target="_blank" rel="noreferrer"><FileDown /> PDF</a></Button>
+          {l.status === "ISSUED" && <Button variant="outline" size="sm" onClick={() => setSendOpen(true)}><Mail /> Send</Button>}
           {l.status !== "CANCELLED" && data.perms.cancel && <Button variant="ghost" size="sm" className="text-danger" onClick={() => setCancel(true)}><Ban /> Cancel</Button>}
         </div>
       </div>
+      <SendDocumentDialog open={sendOpen} onOpenChange={setSendOpen} kind="lab" id={l.id} pdfHref={`/api/serve/lab/${l.id}/pdf`} />
       <NextBestActionBar actions={busy ? [] : actions} hint={l.status === "ISSUED" ? `Issued ${l.issuedAt ? formatDate(l.issuedAt) : ""}` : undefined} />
       {l.status === "CANCELLED" && <p className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">Cancelled: {l.cancelledReason}</p>}
       <DL items={[

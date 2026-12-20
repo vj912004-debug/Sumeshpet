@@ -152,6 +152,9 @@ export function TopBar({ user, branches, fys, branchId, fyId, notifications, due
                 </li>
               ))}
             </ul>
+            <div className="border-t border-border px-3 py-2 text-right">
+              <Link href="/notifications" className="text-sm text-accent-text hover:underline">All notifications & settings</Link>
+            </div>
           </PopoverContent>
         </Popover>
 

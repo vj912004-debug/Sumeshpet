@@ -4,12 +4,14 @@ import { addDays, todayIst } from "@/lib/dates";
 import { can } from "@/lib/permissions";
 import { STAGE_LABEL } from "@/lib/make";
 import type { CurrentUser } from "../session";
+import { peopleDesk } from "./people";
+import { LEAVE_TYPES } from "@/lib/people";
 
 const OPEN_CALL = ["OPEN", "SCHEDULED", "IN_PROGRESS"];
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
 export type DeskLink = { key: string; label: string; sub?: string; href: string; tone: "danger" | "attention" | "info" | "neutral"; date?: Date | null };
-export type Desk = { key: "rent" | "serve" | "tech" | "make" | "buy" | "money"; title: string; items: DeskLink[]; counts: { label: string; value: number; href: string; tone: DeskLink["tone"] }[] };
+export type Desk = { key: "rent" | "serve" | "tech" | "make" | "buy" | "money" | "people" | "tender"; title: string; items: DeskLink[]; counts: { label: string; value: number; href: string; tone: DeskLink["tone"] }[] };
 
 /** Live Rent / Serve / Technician desks for the Today page, each gated by permission. */
 const D = (v: { toString(): string } | null | undefined) => Number(v?.toString() ?? 0);
@@ -191,6 +193,42 @@ export async function loadDesks(user: CurrentUser): Promise<{ desks: Desk[]; coc
   desks.push(...(await loadDesksP3(user)));
   // the role's own desk first
   const primary: Record<string, Desk["key"]> = { accounts: "money", production: "make", purchase: "buy", stores: "buy", qc: "make", rental_manager: "rent", service_manager: "serve", technician: "tech" };
+
+  const pd = await peopleDesk(user);
+  if (pd) {
+    const runDone = pd.run && ["APPROVED", "POSTED", "PAID"].includes(pd.run.status);
+    desks.push({
+      key: "people", title: "People desk",
+      counts: [
+        { label: "Not marked today", value: pd.unmarkedToday, href: "/people/attendance", tone: pd.unmarkedToday > 0 ? "attention" : "neutral" },
+        { label: "Leave to approve", value: pd.pendingLeave.length, href: "/people/attendance?tab=leave", tone: pd.pendingLeave.length > 0 ? "attention" : "neutral" },
+      ],
+      items: [
+        ...(can(user.permissions, "people.payroll") && !runDone ? [{ key: "payroll", label: pd.run ? `Finish payroll ${pd.run.docNo}` : `Run payroll for ${pd.lastPeriod}`, sub: pd.run ? `Status: ${pd.run.status.toLowerCase()}` : "Salaries are paid by the 7th", href: pd.run ? `/people/payroll?id=${pd.run.id}` : "/people/payroll?new=1", tone: "attention" as const }] : []),
+        ...pd.pendingLeave.map((l) => ({ key: `l${l.id}`, label: `${l.name}: ${LEAVE_TYPES[l.type]?.label ?? l.type}, ${l.days} day${l.days === 1 ? "" : "s"}`, sub: l.from === l.to ? l.from : `${l.from} to ${l.to}`, href: "/people/attendance?tab=leave", tone: "info" as const, date: day(l.from) })),
+      ],
+    });
+  }
+
+  if (can(user.permissions, "sell.tender")) {
+    const [due, bgs, emd] = await Promise.all([
+      prisma.tender.findMany({ where: { companyId, status: "PREPARING", dueDate: { lte: in7 } }, select: { id: true, tenderNo: true, title: true, dueDate: true }, orderBy: { dueDate: "asc" }, take: 5 }),
+      prisma.tender.findMany({ where: { companyId, bgExpiry: { lte: in30, gte: t0 }, emdRefundedOn: null, status: { not: "CANCELLED" } }, select: { id: true, tenderNo: true, bgNo: true, bgExpiry: true }, orderBy: { bgExpiry: "asc" }, take: 3 }),
+      prisma.tender.count({ where: { companyId, status: { in: ["LOST", "CANCELLED"] }, emdAmount: { gt: 0 }, emdRefundedOn: null, NOT: { emdMode: "EXEMPT" } } }),
+    ]);
+    if (due.length || bgs.length || emd) desks.push({
+      key: "tender", title: "Tenders",
+      counts: [
+        { label: "Due in 7 days", value: due.length, href: "/sell/tenders", tone: due.length ? "attention" : "neutral" },
+        { label: "EMD to recover", value: emd, href: "/sell/tenders", tone: emd ? "danger" : "neutral" },
+      ],
+      items: [
+        ...due.map((t) => ({ key: `t${t.id}`, label: `${t.tenderNo}: ${t.title}`, sub: t.dueDate < t0 ? "bid date passed" : "bid due", href: `/sell/tenders?id=${t.id}`, tone: (t.dueDate < t0 ? "danger" : "attention") as DeskLink["tone"], date: t.dueDate })),
+        ...bgs.map((t) => ({ key: `b${t.id}`, label: `BG ${t.bgNo} expiring`, sub: t.tenderNo, href: `/sell/tenders?id=${t.id}`, tone: "attention" as const, date: t.bgExpiry })),
+      ],
+    });
+  }
+
   const first = primary[user.roleKey];
   if (first) desks.sort((a, b) => Number(b.key === first) - Number(a.key === first));
 

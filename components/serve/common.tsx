@@ -65,7 +65,11 @@ export function useNewParam(allowed: boolean): [boolean, (open: boolean, then?: 
   const set = React.useCallback((o: boolean, then?: string) => {
     setOpen(o);
     if (then) router.replace(then);
-    else if (!o && params.get("new")) router.replace(pathname);
+    else if (!o && params.get("new")) {
+      const rest = new URLSearchParams(params.toString());
+      rest.delete("new");
+      router.replace(rest.size ? `${pathname}?${rest}` : pathname);
+    }
   }, [params, router, pathname]);
   return [open, set];
 }

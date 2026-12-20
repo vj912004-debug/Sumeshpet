@@ -1,8 +1,9 @@
 "use client";
+import { SendDocumentDialog } from "@/components/records/send-document-dialog";
 import * as React from "react";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
-import { CheckCircle2, ClipboardCheck, ClipboardList, Circle, FileDown, MapPin } from "lucide-react";
+import { CheckCircle2, ClipboardCheck, ClipboardList, Circle, FileDown, MapPin, Mail } from "lucide-react";
 import { DataTable } from "@/components/ui/data-table";
 import { SplitView, PageHeader, useSplitSelection } from "@/components/shell/split-view";
 import { Button } from "@/components/ui/button";
@@ -58,6 +59,7 @@ export function SiteReportList({ rows, preview }: { rows: SiteReportRow[]; previ
 
 export function SiteReportView({ data }: { data: SiteReportDetail }) {
   const { run, busy } = useAction();
+  const [sendOpen, setSendOpen] = React.useState(false);
   const r = data.report;
   const codes = data.params.filter((p) => data.readings.some((x) => x.values[p.code] !== undefined && x.values[p.code] !== ""));
   const done = r.checklist.filter((c) => c.done).length;
@@ -67,6 +69,8 @@ export function SiteReportView({ data }: { data: SiteReportDetail }) {
         <StatusPill status={r.status === "VERIFIED" ? "Verified" : "Submitted"} />
         <span className="text-sm text-muted">{data.call.customerName} · {CALL_KIND_LABEL[data.call.kind]} · {COVERAGE_LABEL[data.call.coverage]}</span>
         <Button variant="outline" size="sm" className="ml-auto" asChild><a href={`/api/serve/site-reports/${r.id}/pdf`} target="_blank" rel="noreferrer"><FileDown /> PDF</a></Button>
+        {r.status === "VERIFIED" && <Button variant="outline" size="sm" onClick={() => setSendOpen(true)}><Mail /> Send</Button>}
+        <SendDocumentDialog open={sendOpen} onOpenChange={setSendOpen} kind="site" id={r.id} pdfHref={`/api/serve/site-reports/${r.id}/pdf`} />
       </div>
       <DocChainStrip nodes={[{ type: "SC", docNo: data.call.docNo, href: `/serve/calls?id=${data.call.id}` }, { type: "JC", docNo: data.visit.docNo, href: `/serve/calls?id=${data.call.id}` }, { type: "SR", docNo: r.docNo, current: true, status: r.status }]} />
       <NextBestActionBar

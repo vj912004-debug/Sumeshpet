@@ -24,5 +24,10 @@ export const NEW_MENU: NewMenuItem[] = [
   { label: "Receipt", module: "money.receipt", href: "/money/receipts?new=1", phase: 3, keywords: "payment received collection" },
   { label: "Vendor payment", module: "money.payment", href: "/money/payments?new=1", phase: 3, keywords: "pay vendor neft" },
   { label: "Journal voucher", module: "money.ledger", href: "/money/ledgers?tab=journal&new=1", phase: 3, keywords: "jv contra adjustment" },
+  { label: "Tender", module: "sell.tender", href: "/sell/tenders?new=1", phase: 4, keywords: "bid emd bg gem eprocure" },
+  { label: "Employee", module: "people.employee", href: "/people/employees?new=1", phase: 4, keywords: "staff hr joining" },
+  { label: "Leave application", module: "people.attendance", href: "/people/attendance?tab=leave&new=1", phase: 4, keywords: "leave cl sl el absent" },
+  { label: "Payroll run", module: "people.payroll", href: "/people/payroll?new=1", phase: 4, keywords: "salary payslip month" },
+  { label: "Portal login", module: "settings.portal", href: "/settings/portal?new=1", phase: 4, keywords: "customer portal invite" },
   { label: "User", module: "settings.users", href: "/settings/users?new=1", phase: 0 },
 ];

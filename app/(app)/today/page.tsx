@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { AlarmClock, ArrowRight, CalendarCheck2, CheckCircle2, Clock, Factory, FileCheck2, HardHat, IndianRupee, ShoppingCart, Truck, Wrench } from "lucide-react";
+import { AlarmClock, ArrowRight, CalendarCheck2, CheckCircle2, Clock, Factory, FileCheck2, Gavel, HardHat, Users, IndianRupee, ShoppingCart, Truck, Wrench } from "lucide-react";
 import { loadDesks } from "@/server/queries/today";
 import { receivables } from "@/server/queries/money";
 import { requireUser } from "@/server/session";
@@ -27,7 +27,7 @@ function greeting() {
 
 const VERB: Record<string, string> = { create: "created", update: "updated", status: "changed status of", convert: "converted", cancel: "cancelled", approve: "approved", reject: "rejected", attach: "attached a file to", detach: "removed a file from", import: "imported", print: "printed", send: "sent", delete: "deleted" };
 const ENTITY_NAME: Record<string, string> = { SalesDoc: "document", Customer: "customer", Item: "item", Vendor: "vendor", Lead: "lead", User: "user", RentalMachine: "rental machine", RentalContract: "rental contract", RentalChallan: "challan", ServiceCall: "service call", ServiceVisit: "visit", SiteReport: "site report", LabReport: "lab report", CustomerEquipment: "equipment", AmcContract: "AMC", ExpenseClaim: "expense claim", Technician: "technician" };
-const DESK_ICON = { rent: Truck, serve: Wrench, tech: HardHat, make: Factory, buy: ShoppingCart, money: IndianRupee } as const;
+const DESK_ICON = { rent: Truck, serve: Wrench, tech: HardHat, make: Factory, buy: ShoppingCart, money: IndianRupee, people: Users, tender: Gavel } as const;
 const TONE_TEXT = { danger: "text-danger", attention: "text-accent-text", info: "text-info", neutral: "text-subtle" } as const;
 const KIND_ICON = { overdue: AlarmClock, attention: Clock, success: CheckCircle2, info: CalendarCheck2 } as const;
 
@@ -192,7 +192,7 @@ export default async function TodayPage() {
                     </div>
                   )}
                   {d.items.length === 0 ? (
-                    <p className="text-sm text-muted">{d.key === "rent" ? "No dispatches or returns due this week." : d.key === "serve" ? "No visits due today." : "No jobs planned for the next few days."}</p>
+                    <p className="text-sm text-muted">{d.key === "rent" ? "No dispatches or returns due this week." : d.key === "serve" ? "No visits due today." : d.key === "people" ? "Nothing waiting on HR today." : d.key === "tender" ? "No bids due this week." : "No jobs planned for the next few days."}</p>
                   ) : (
                     <ul className="space-y-0.5">
                       {d.items.map((it) => (

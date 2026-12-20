@@ -1,4 +1,5 @@
 "use client";
+import { useNewParam } from "@/components/serve/common";
 import * as React from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarCheck2, CalendarPlus, Check, ChevronLeft, ChevronRight, HardHat, Loader2, Lock, Trash2, X } from "lucide-react";
@@ -35,7 +36,7 @@ export function AttendanceView({ month, leaves, employees, dept, tab, perms }: {
   const params = useSearchParams();
   const go = (patch: Record<string, string>) => { const p = new URLSearchParams(params.toString()); for (const [k, v] of Object.entries(patch)) { if (v) p.set(k, v); else p.delete(k); } router.replace(`${pathname}?${p.toString()}`); };
   const pending = leaves.rows.filter((l) => l.status === "PENDING").length;
-  const [apply, setApply] = React.useState(false);
+  const [apply, setApply] = useNewParam(!!leaves.own || perms.create);
   return (
     <>
       <PageHeader title="Attendance & leave" description="Mark the month, approve leave and keep the holiday list. Payroll reads this; an approved payroll locks its month."
