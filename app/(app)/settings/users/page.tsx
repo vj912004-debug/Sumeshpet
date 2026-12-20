@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Users" };
 export default async function UsersPage() {
   const me = await requirePagePermission("settings.users", "view");
   const [users, roles, branches, logs] = await Promise.all([
-    prisma.user.findMany({ where: { companyId: me.companyId }, include: { role: true, branch: true }, orderBy: { name: "asc" } }),
+    prisma.user.findMany({ where: { companyId: me.companyId, customerId: null }, include: { role: true, branch: true }, orderBy: { name: "asc" } }),
     prisma.role.findMany({ where: { companyId: me.companyId, isActive: true }, orderBy: { name: "asc" } }),
     prisma.branch.findMany({ where: { companyId: me.companyId, isActive: true } }),
     prisma.auditLog.findMany({ where: { companyId: me.companyId, entity: "User" }, orderBy: { createdAt: "desc" }, take: 300 }),

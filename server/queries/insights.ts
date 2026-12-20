@@ -169,3 +169,37 @@ export async function machineHistory(companyId: string, serial: string) {
     },
   };
 }
+
+/** Customer 360: money, machines, rentals, service and portal access for one customer. */
+export async function customer360(companyId: string, customerId: string) {
+  const today = todayIst();
+  const yearAgo = addDays(today, -365);
+  const [docs, opening, rentals, calls, equipment, amcs, portalUsers, lastReceipt, quotes] = await Promise.all([
+    prisma.salesDoc.findMany({ where: { companyId, customerId, docType: { in: ["TI", "CN"] }, status: { in: ["APPROVED", "SENT"] } }, select: { docType: true, docDate: true, taxableTotal: true, grandTotal: true, paidAmount: true, dueDate: true } }),
+    prisma.openingBill.findMany({ where: { companyId, partyType: "CUSTOMER", partyId: customerId }, select: { amount: true, paidAmount: true, dueDate: true } }),
+    prisma.rentalContract.count({ where: { companyId, customerId, status: "ACTIVE" } }),
+    prisma.serviceCall.findMany({ where: { companyId, customerId }, select: { status: true, reportedAt: true } }),
+    prisma.customerEquipment.findMany({ where: { companyId, customerId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, serialNo: true, oilVerdict: true, warrantyUntil: true } }),
+    prisma.amcContract.findMany({ where: { companyId, customerId, status: "ACTIVE" }, select: { id: true, docNo: true, endDate: true } }),
+    prisma.user.count({ where: { companyId, customerId, isActive: true } }),
+    prisma.receipt.findFirst({ where: { companyId, customerId, status: "POSTED" }, orderBy: { date: "desc" }, select: { date: true, amount: true } }),
+    prisma.salesDoc.count({ where: { companyId, customerId, docType: "QTN", status: "SENT" } }),
+  ]);
+  let lifetime = new Decimal(0), last12 = new Decimal(0), outstanding = new Decimal(0), overdue = new Decimal(0);
+  for (const d of docs) {
+    const v = d.docType === "CN" ? D(d.taxableTotal).neg() : D(d.taxableTotal);
+    lifetime = lifetime.add(v);
+    if (isoDate(d.docDate) >= yearAgo) last12 = last12.add(v);
+    if (d.docType === "TI") { const bal = D(d.grandTotal).sub(D(d.paidAmount)); if (bal.gt(0)) { outstanding = outstanding.add(bal); if (d.dueDate && isoDate(d.dueDate) < today) overdue = overdue.add(bal); } }
+  }
+  for (const b of opening) { const bal = D(b.amount).sub(D(b.paidAmount)); if (bal.gt(0)) { outstanding = outstanding.add(bal); if (isoDate(b.dueDate) < today) overdue = overdue.add(bal); } }
+  return {
+    lifetime: lifetime.toNumber(), last12: last12.toNumber(), outstanding: outstanding.toNumber(), overdue: overdue.toNumber(),
+    activeRentals: rentals, openCalls: calls.filter((c) => !["CLOSED", "CANCELLED"].includes(c.status)).length, totalCalls: calls.length,
+    openQuotes: quotes, portalUsers,
+    lastReceipt: lastReceipt ? { date: isoDate(lastReceipt.date), amount: num(lastReceipt.amount) } : null,
+    equipment: equipment.map((e) => ({ id: e.id, name: e.name, serialNo: e.serialNo, oilVerdict: e.oilVerdict, warrantyUntil: e.warrantyUntil ? isoDate(e.warrantyUntil) : null })),
+    amcs: amcs.map((a) => ({ id: a.id, docNo: a.docNo, endDate: isoDate(a.endDate) })),
+  };
+}
+export type Customer360 = Awaited<ReturnType<typeof customer360>>;

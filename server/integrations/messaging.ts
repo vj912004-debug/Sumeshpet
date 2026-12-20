@@ -60,7 +60,7 @@ function smtpEmail(): ChannelProvider {
   };
 }
 
-export const messagingDisabled = () => process.env.MESSAGING_DISABLED === "true";
+export const messagingDisabled = () => ["1", "true", "yes"].includes((process.env.MESSAGING_DISABLED ?? "").toLowerCase());
 
 export function providerFor(channel: "EMAIL" | "WHATSAPP"): ChannelProvider {
   if (channel === "WHATSAPP") {

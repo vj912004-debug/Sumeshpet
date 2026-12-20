@@ -6,6 +6,7 @@ import { can } from "@/lib/permissions";
 import { DOC_ROUTE } from "@/lib/config";
 import { withRevision } from "@/lib/number-series";
 import { CustomersView, type CustomerRow } from "./customers-view";
+import { customer360 } from "@/server/queries/insights";
 
 export const metadata: Metadata = { title: "Customers" };
 
@@ -24,12 +25,13 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   ]);
   const openSo = new Map(openTotals.map((o) => [o.customerId, o._sum.grandTotal?.toString() ?? "0"]));
   const selected = id ? customers.find((c) => c.id === id) : undefined;
-  const [extras, docs] = selected
+  const [extras, docs, c360] = selected
     ? await Promise.all([
         loadExtras(me.companyId, "Customer", [selected.id]),
         prisma.salesDoc.findMany({ where: { companyId: me.companyId, customerId: selected.id, status: { not: "REVISED" } }, orderBy: { docDate: "desc" }, take: 25, select: { id: true, docType: true, docNo: true, revision: true, docDate: true, status: true, grandTotal: true } }),
+        customer360(me.companyId, selected.id),
       ])
-    : [{ logs: [], attachments: [] }, []];
+    : [{ logs: [], attachments: [] }, [], null];
 
   const rows: CustomerRow[] = customers.map((c) => {
     const bill = c.addresses.find((a) => a.isDefaultBilling) ?? c.addresses[0];
@@ -53,6 +55,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       canQuote={can(me.permissions, "sell.quotation", "create")}
       logs={extras.logs}
       attachments={extras.attachments}
+      c360={c360}
       docs={docs.map((d) => ({ id: d.id, type: d.docType, no: withRevision(d.docNo, d.revision), date: d.docDate.toISOString(), status: d.status, total: d.grandTotal.toString(), href: `${DOC_ROUTE[d.docType]}/${d.id}` }))}
     />
   );

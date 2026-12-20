@@ -12,6 +12,11 @@
 :root {
   --background: #f7f8fa;
   --surface: #ffffff;
+  /* chart series (validated categorical slots 1–4; light needs table view for relief) */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
   --surface-2: #f0f2f5;
   --surface-3: #e7eaef;
   --border: #d5dbe3;
@@ -51,6 +56,10 @@
 .dark {
   --background: #101a2b;
   --surface: #18243a;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
   --surface-2: #1e2b44;
   --surface-3: #26354f;
   --border: #2e3e5c;

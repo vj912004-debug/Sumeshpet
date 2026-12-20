@@ -1,4 +1,5 @@
 "use client";
+import type { Customer360 } from "@/server/queries/insights";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -23,6 +24,37 @@ import type { AttachmentRow, LogRow } from "@/server/queries/record";
 
 type Addr = CustomerInput["addresses"][number] & { id: string };
 type Contact = NonNullable<CustomerInput["contacts"]>[number] & { id: string };
+function Customer360Panel({ d }: { d: Customer360 }) {
+  const tile = (label: string, value: string, sub?: string, danger?: boolean) => (
+    <div className="rounded-md border border-border px-3 py-2"><p className="text-xs text-muted">{label}</p><p className={`num font-mono text-sm font-semibold ${danger ? "text-danger" : ""}`}>{value}</p>{sub && <p className="text-xs text-subtle">{sub}</p>}</div>
+  );
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {tile("Sales, last 12 months", formatINR(d.last12, 0), `Lifetime ${formatINR(d.lifetime, 0)}`)}
+        {tile("Outstanding", formatINR(d.outstanding, 0), d.overdue > 0 ? `${formatINR(d.overdue, 0)} overdue` : "Nothing overdue", d.overdue > 0)}
+        {tile("Last payment", d.lastReceipt ? formatINR(d.lastReceipt.amount, 0) : "—", d.lastReceipt ? formatDate(d.lastReceipt.date) : undefined)}
+        {tile("Machines on hire", String(d.activeRentals))}
+        {tile("Service calls", `${d.openCalls} open`, `${d.totalCalls} in total`)}
+        {tile("Portal logins", String(d.portalUsers), `${d.openQuotes} quote(s) awaiting reply`)}
+      </div>
+      <div>
+        <p className="mb-1 text-xs font-medium text-muted">Equipment ({d.equipment.length})</p>
+        {d.equipment.length === 0 ? <p className="text-sm text-muted">No equipment recorded.</p> : (
+          <ul className="space-y-1 text-sm">{d.equipment.map((e) => (
+            <li key={e.id} className="flex items-center gap-2">
+              <Link className="truncate hover:underline" href={`/serve/equipment?id=${e.id}`}>{e.name}</Link>
+              {e.serialNo && <Link className="font-mono text-xs text-info hover:underline" href={`/insights/machines?serial=${encodeURIComponent(e.serialNo)}`}>{e.serialNo}</Link>}
+              {e.oilVerdict && e.oilVerdict !== "PASS" && <span className={`text-xs ${e.oilVerdict === "FAIL" ? "text-danger" : "text-accent-text"}`}>oil {e.oilVerdict.toLowerCase()}</span>}
+            </li>
+          ))}</ul>
+        )}
+      </div>
+      {d.amcs.length > 0 && <p className="text-sm">Active AMC: {d.amcs.map((a) => <Link key={a.id} className="mr-2 font-mono text-xs text-info hover:underline" href={`/serve/amc?id=${a.id}`}>{a.docNo} (to {formatDate(a.endDate)})</Link>)}</p>}
+    </div>
+  );
+}
+
 export type CustomerRow = {
   id: string; code: string; name: string; type: string; pan: string; phone: string; email: string; website: string;
   paymentTermsDays: number; creditLimit: string; openingBalance: string; priceListId: string; priceListName: string; salespersonId: string; notes: string; isActive: boolean;
@@ -32,7 +64,7 @@ type DocRow = { id: string; type: string; no: string; date: string; status: stri
 
 export function CustomersView(props: {
   customers: CustomerRow[]; priceLists: { id: string; name: string }[]; salespeople: { id: string; name: string }[];
-  canCreate: boolean; canEdit: boolean; canQuote: boolean; logs: LogRow[]; attachments: AttachmentRow[]; docs: DocRow[];
+  canCreate: boolean; canEdit: boolean; canQuote: boolean; logs: LogRow[]; attachments: AttachmentRow[]; docs: DocRow[]; c360: Customer360 | null;
 }) {
   const { customers, canCreate, canEdit } = props;
   const router = useRouter();
@@ -113,8 +145,8 @@ export function CustomersView(props: {
   );
 }
 
-function CustomerDetail({ c, canEdit, canQuote, logs, attachments, docs, salespeople, onEdit, onToggle }: {
-  c: CustomerRow; canEdit: boolean; canQuote: boolean; logs: LogRow[]; attachments: AttachmentRow[]; docs: DocRow[]; salespeople: { id: string; name: string }[];
+function CustomerDetail({ c, canEdit, canQuote, logs, attachments, docs, salespeople, c360, onEdit, onToggle }: {
+  c: CustomerRow; canEdit: boolean; canQuote: boolean; logs: LogRow[]; attachments: AttachmentRow[]; docs: DocRow[]; c360: Customer360 | null; salespeople: { id: string; name: string }[];
   onEdit: () => void; onToggle: (v: boolean) => void;
 }) {
   const exposure = Number(c.openingBalance) + Number(c.openSoValue);
@@ -134,6 +166,7 @@ function CustomerDetail({ c, canEdit, canQuote, logs, attachments, docs, salespe
       <Tabs defaultValue="overview">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          {c360 && <TabsTrigger value="360">360°</TabsTrigger>}
           <TabsTrigger value="docs">Documents ({docs.length})</TabsTrigger>
           <TabsTrigger value="files">Files ({attachments.length})</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
@@ -187,6 +220,7 @@ function CustomerDetail({ c, canEdit, canQuote, logs, attachments, docs, salespe
             </label>
           )}
         </TabsContent>
+        {c360 && <TabsContent value="360" className="pt-4"><Customer360Panel d={c360} /></TabsContent>}
         <TabsContent value="docs" className="pt-4">
           {docs.length === 0 ? <p className="text-sm text-muted">No documents yet.</p> : (
             <ul className="divide-y divide-border rounded-lg border border-border">
