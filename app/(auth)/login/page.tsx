@@ -4,10 +4,13 @@ import { getCurrentUser, getPortalUser } from "@/server/session";
 import { Logo } from "@/components/shell/rail";
 import { LoginForm } from "./login-form";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { setupProblems, setupWarnings } from "@/server/setup-check";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const problems = setupProblems();
+  if (problems.length) return <SetupNeeded problems={problems} warnings={setupWarnings()} />;
   if (await getCurrentUser()) redirect("/today");
   if (await getPortalUser()) redirect("/portal");
   const { next } = await searchParams;
@@ -50,6 +53,40 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <LoginForm next={next} />
         </div>
       </section>
+    </main>
+  );
+}
+
+/** Shown instead of a bare "Application error" when the server is not configured yet. Variable names only, never values. */
+function SetupNeeded({ problems, warnings }: { problems: { name: string; fix: string }[]; warnings: { name: string; fix: string }[] }) {
+  return (
+    <main className="grid min-h-screen place-items-center bg-background p-6">
+      <div className="w-full max-w-xl rounded-lg border border-border bg-surface p-6 shadow-sm" data-testid="setup-needed">
+        <div className="flex items-center gap-3">
+          <Logo className="size-8" />
+          <div>
+            <h1 className="text-lg font-semibold">Server set-up is not finished</h1>
+            <p className="text-sm text-muted">Sign-in is switched off until these environment variables are set.</p>
+          </div>
+        </div>
+        <ul className="mt-5 space-y-2">
+          {problems.map((p) => (
+            <li key={p.name} className="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-sm">
+              <span className="font-mono font-semibold">{p.name}</span>
+              <span className="block text-muted">{p.fix}</span>
+            </li>
+          ))}
+          {warnings.map((p) => (
+            <li key={p.name} className="rounded-md border border-border bg-surface-2 px-3 py-2 text-sm">
+              <span className="font-mono font-semibold">{p.name}</span> <span className="text-xs text-subtle">(recommended)</span>
+              <span className="block text-muted">{p.fix}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-5 text-sm text-muted">
+          On Vercel: <b>Project → Settings → Environment Variables</b>, add them for Production, then <b>Deployments → Redeploy</b>. The steps are in <span className="font-mono">docs/DEPLOY-VERCEL.md</span>.
+        </p>
+      </div>
     </main>
   );
 }

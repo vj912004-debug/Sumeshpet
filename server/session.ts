@@ -1,4 +1,5 @@
 import "server-only";
+import { setupProblems } from "./setup-check";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -21,6 +22,7 @@ export type CurrentUser = {
 
 /** Load the signed-in user with role, grants and hidden fields. Cached per request. */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+  if (setupProblems().length) return null; // the login page explains what to configure
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
   const user = await prisma.user.findUnique({
@@ -59,6 +61,7 @@ export type PortalUser = { id: string; name: string; email: string; companyId: s
 
 /** A signed-in customer-portal user (User.customerId set). Staff sessions return null. */
 export const getPortalUser = cache(async (): Promise<PortalUser | null> => {
+  if (setupProblems().length) return null;
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
   const user = await prisma.user.findUnique({ where: { id: session.user.id } });

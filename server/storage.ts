@@ -1,5 +1,6 @@
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import os from "node:os";
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 /**
@@ -20,7 +21,8 @@ function s3() {
   }
   return client;
 }
-const LOCAL_ROOT = path.resolve(process.env.LOCAL_STORAGE_DIR ?? "./storage");
+// Vercel functions can only write to /tmp (temporary); set S3_BUCKET there for lasting files.
+const LOCAL_ROOT = path.resolve(process.env.LOCAL_STORAGE_DIR ?? (process.env.VERCEL ? path.join(os.tmpdir(), "storage") : "./storage"));
 const safe = (key: string) => {
   const p = path.resolve(LOCAL_ROOT, key);
   if (!p.startsWith(LOCAL_ROOT + path.sep)) throw new Error("Invalid storage key");

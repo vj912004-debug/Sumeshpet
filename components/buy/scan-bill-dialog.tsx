@@ -113,8 +113,8 @@ export function ScanBillDialog({ vendors }: { vendors: ComboOption[] }) {
               {proposal.extraction.vendorName && <span>· bill says “{proposal.extraction.vendorName}”{proposal.extraction.vendorGstin ? ` (${proposal.extraction.vendorGstin})` : ""}</span>}
             </div>
             {proposal.warnings.length > 0 && (
-              <ul className="space-y-1 rounded-md border border-attention/40 bg-attention/10 p-3 text-sm" data-testid="scan-warnings">
-                {proposal.warnings.map((w, i) => <li key={i} className="flex gap-2"><AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-attention" aria-hidden />{w}</li>)}
+              <ul className="space-y-1 rounded-md border border-accent/40 bg-accent-soft p-3 text-sm" data-testid="scan-warnings">
+                {proposal.warnings.map((w, i) => <li key={i} className="flex gap-2"><AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-accent-text" aria-hidden />{w}</li>)}
               </ul>
             )}
             <div className="grid gap-3 sm:grid-cols-3">

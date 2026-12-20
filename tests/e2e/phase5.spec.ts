@@ -112,8 +112,8 @@ test("enquiry e-mail becomes a draft quotation", async ({ browser }) => {
 test("owner briefing page shows today's figures; settings show the AI log", async ({ browser }) => {
   const page = await as(browser, "owner@demo.sumesh.local");
   await page.goto("/insights/briefing");
-  await expect(page.getByTestId("briefing-text")).toContainText("owner briefing for");
-  await expect(page.getByTestId("briefing-text")).toContainText("Fleet:");
+  await expect(page.locator("#main").getByTestId("briefing-text")).toContainText("owner briefing for");
+  await expect(page.locator("#main").getByTestId("briefing-text")).toContainText("Fleet:");
   await page.getByLabel("Recipients").fill("owner@demo.sumesh.local, not-an-address");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(/Not an e-mail or mobile number: not-an-address/).first()).toBeVisible();
