@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { getCurrentUser } from "@/server/session";
+import { getCurrentUser, getPortalUser } from "@/server/session";
 import { Logo } from "@/components/shell/rail";
 import { LoginForm } from "./login-form";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
@@ -9,6 +9,7 @@ export const metadata: Metadata = { title: "Sign in" };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   if (await getCurrentUser()) redirect("/today");
+  if (await getPortalUser()) redirect("/portal");
   const { next } = await searchParams;
   return (
     <main className="grid min-h-screen lg:grid-cols-[1fr_minmax(420px,40%)]">

@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { RENT_SERVE_JOBS } from "./rent-serve";
 import { MAKE_BUY_MONEY_JOBS } from "./make-buy-money";
+import { PLATFORM_JOBS } from "./platform";
 
 /**
  * Job registry. Each phase adds jobs here; the worker creates the queue,
@@ -8,7 +9,8 @@ import { MAKE_BUY_MONEY_JOBS } from "./make-buy-money";
  *
  * Phase 2: rental monthly invoices, fleet status, AMC tasks, SLA alerts (./rent-serve.ts).
  * Phase 3: e-invoice retry, payment reminders, reorder check, late work orders (./make-buy-money.ts).
- * Planned: backup.nightly (P4), ai.owner-briefing (P5).
+ * Phase 4: message outbox, nightly backup, scheduled reports, tender alerts (./platform.ts).
+ * Planned: ai.owner-briefing (P5).
  */
 export type JobDef = {
   name: string;
@@ -39,4 +41,5 @@ export const JOBS: JobDef[] = [
   },
   ...RENT_SERVE_JOBS,
   ...MAKE_BUY_MONEY_JOBS,
+  ...PLATFORM_JOBS,
 ];

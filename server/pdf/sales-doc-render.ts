@@ -9,7 +9,7 @@ import { computeTotals } from "@/lib/tax";
 import { formatDate } from "@/lib/format";
 import { statusLabel } from "@/lib/doc-status";
 import { SalesDocPdf, type PdfData } from "./sales-doc-pdf";
-import { loadPrint } from "../print";
+import { loadPrint, type ResolvedPrint } from "../print";
 
 const TITLE: Record<string, string> = { QTN: "Quotation", CPO: "Order acknowledgement", PI: "Proforma invoice", SO: "Sales order", TI: "Tax invoice", CN: "Credit note" };
 
@@ -19,7 +19,7 @@ export async function loadSalesDocForPdf(companyId: string, id: string) {
 type Doc = NonNullable<Awaited<ReturnType<typeof loadSalesDocForPdf>>>;
 
 /** Render a sales document (quote … invoice, credit note) with the company's print format. */
-export async function renderSalesDocPdf(companyId: string, d: Doc, opts: { templateId?: string | null } = {}): Promise<{ buf: Buffer; docNo: string; fileName: string }> {
+export async function renderSalesDocPdf(companyId: string, d: Doc, opts: { templateId?: string | null; print?: ResolvedPrint } = {}): Promise<{ buf: Buffer; docNo: string; fileName: string }> {
   const user = { companyId };
   const [company, bank] = await Promise.all([
     prisma.company.findUniqueOrThrow({ where: { id: user.companyId } }),
@@ -56,7 +56,7 @@ export async function renderSalesDocPdf(companyId: string, d: Doc, opts: { templ
     einvoice,
     milestones: d.docType === "SO" ? d.milestones.map((m) => ({ label: m.label, percent: m.percent.toString(), amount: m.amount.toString() })) : [],
   };
-  data.print = await loadPrint(companyId, "SALES", opts.templateId);
+  data.print = opts.print ?? (await loadPrint(companyId, "SALES", opts.templateId));
   const buf = await renderToBuffer(createElement(SalesDocPdf, { d: data }) as Parameters<typeof renderToBuffer>[0]);
   return { buf, docNo, fileName: `${docNo.replace(/[^\w.-]+/g, "_")}.pdf` };
 }

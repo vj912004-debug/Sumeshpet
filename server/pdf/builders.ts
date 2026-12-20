@@ -110,3 +110,31 @@ export async function siteReportPdfData(companyId: string, r: SiteReportWithVisi
     ],
   };
 }
+
+/** Payslip for one employee in a payroll run. Amounts in ₹ with two decimals. */
+export async function payslipPdfData(companyId: string, runId: string, lineId: string): Promise<SimplePdfData | null> {
+  const line = await prisma.payrollLine.findFirst({ where: { id: lineId, runId, run: { companyId } }, include: { run: true, employee: true } });
+  if (!line) return null;
+  const company = await pdfCompany(companyId);
+  const { periodLabel } = await import("@/lib/people");
+  const { formatIndianNumber } = await import("@/lib/format");
+  const m = (x: { toString(): string }) => formatIndianNumber(x.toString());
+  const e = line.employee;
+  const earnings: [string, { toString(): string }][] = [["Basic", line.basic], ["HRA", line.hra], ["Conveyance", line.conveyance], ["Special allowance", line.specialAllowance], ["Site allowance", line.siteAllowance], ["Overtime", line.otPay]];
+  const deductions: [string, { toString(): string }][] = [["Provident fund (12%)", line.pfEmployee], ["ESI (0.75%)", line.esiEmployee], ["Professional tax", line.pt], ["Income tax (TDS)", line.tds], ["Other deductions", line.otherDeduction]];
+  const rows = Array.from({ length: Math.max(earnings.length, deductions.length) }, (_, i) => [earnings[i]?.[0] ?? "", earnings[i] ? m(earnings[i]![1]) : "", deductions[i]?.[0] ?? "", deductions[i] ? m(deductions[i]![1]) : ""]);
+  rows.push(["Gross earnings", m(line.gross), "Total deductions", m(line.totalDeductions)]);
+  return {
+    title: "Payslip", docNo: `${line.run.docNo}-${line.empCode}`, docDate: new Date(`${line.run.period}-01T00:00:00Z`).toISOString(), company,
+    watermark: line.run.status === "DRAFT" ? "DRAFT" : line.run.status === "CANCELLED" ? "CANCELLED" : undefined,
+    footerNote: `Payslip ${periodLabel(line.run.period)} · ${line.empCode}`,
+    blocks: [
+      { kind: "facts", title: `Salary for ${periodLabel(line.run.period)}`, items: [["Employee", `${line.empName} (${line.empCode})`], ["Designation", e.designation], ["Department", line.department], ["Date of joining", formatDate(e.joinDate)], ["PAN", e.pan ?? "—"], ["UAN", e.uan ?? "—"], ["ESIC no.", e.esicNo ?? "—"], ["Bank account", e.bankAccount ? `${e.bankName ?? ""} ····${e.bankAccount.slice(-4)}` : "—"]] },
+      { kind: "facts", title: "Attendance", items: [["Days in month", String(line.daysInMonth)], ["Paid days", line.paidDays.toString()], ["Loss of pay days", line.lopDays.toString()], ["Site days", String(line.siteDays)], ["Overtime hours", line.otHours.toString()]] },
+      { kind: "table", columns: [{ label: "Earnings", width: "30%" }, { label: "₹", width: "20%", align: "right", mono: true }, { label: "Deductions", width: "30%" }, { label: "₹", width: "20%", align: "right", mono: true }], rows },
+      { kind: "facts", title: "Net pay", items: [["Net salary payable", `₹ ${m(line.net)}`], ["Employer PF + EPS", `₹ ${m(line.pfEmployer)}`], ["Employer ESI", `₹ ${m(line.esiEmployer)}`]] },
+      ...(line.note ? [{ kind: "text" as const, title: "Note", body: line.note }] : []),
+      { kind: "text", title: "", body: "This is a computer-generated payslip and does not need a signature." },
+    ],
+  };
+}

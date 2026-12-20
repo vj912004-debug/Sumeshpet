@@ -28,6 +28,8 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     include: { role: { include: { permissions: true, hiddenFields: true } } },
   });
   if (!user || !user.isActive || !user.companyId) return null;
+  // Customer-portal logins are never staff: they get no office session at all.
+  if (user.customerId) return null;
   const role = user.role;
   return {
     id: user.id,
@@ -49,8 +51,28 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect((await getPortalUser()) ? "/portal" : "/login");
   return user;
+}
+
+export type PortalUser = { id: string; name: string; email: string; companyId: string; customerId: string; customerName: string; theme: string };
+
+/** A signed-in customer-portal user (User.customerId set). Staff sessions return null. */
+export const getPortalUser = cache(async (): Promise<PortalUser | null> => {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) return null;
+  const user = await prisma.user.findUnique({ where: { id: session.user.id } });
+  if (!user || !user.isActive || !user.companyId || !user.customerId) return null;
+  const customer = await prisma.customer.findFirst({ where: { id: user.customerId, companyId: user.companyId, isActive: true }, select: { name: true } });
+  if (!customer) return null;
+  return { id: user.id, name: user.name, email: user.email, companyId: user.companyId, customerId: user.customerId, customerName: customer.name, theme: user.theme };
+});
+
+/** Portal page/action guard. Staff who wander into /portal go back to the office app. */
+export async function requirePortalUser(): Promise<PortalUser> {
+  const p = await getPortalUser();
+  if (p) return p;
+  redirect((await getCurrentUser()) ? "/today" : "/login?next=/portal");
 }
 
 export class ForbiddenError extends Error {

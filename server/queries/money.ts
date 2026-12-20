@@ -1,4 +1,3 @@
-import "server-only";
 import Decimal from "decimal.js";
 import { prisma } from "../db";
 import { ageing, ageBucket, debitNature, VOUCHER_LABEL } from "@/lib/accounts";

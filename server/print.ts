@@ -14,3 +14,10 @@ export async function loadPrint(companyId: string, group: "SALES" | "PURCHASE" |
   if (settings.logoKey) logo = await getObject(settings.logoKey).catch(() => null);
   return { ...settings, logo };
 }
+
+/** Resolve unsaved settings (live preview in the print designer). */
+export async function resolvePrint(raw: unknown): Promise<ResolvedPrint> {
+  const settings = normalisePrintSettings(raw);
+  const logo = settings.logoKey ? await getObject(settings.logoKey).catch(() => null) : null;
+  return { ...settings, logo };
+}

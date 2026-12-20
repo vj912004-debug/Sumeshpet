@@ -88,7 +88,7 @@ export async function fanOutNotification(tx: Tx, companyId: string, userIds: str
 
 const shareSecret = () => process.env.BETTER_AUTH_SECRET || "dev-secret";
 /** A 14-day public link to a document PDF, for WhatsApp and e-mail. */
-export function shareLink(kind: "doc", id: string, days = 14): string {
+export function shareLink(kind: "doc" | "tc" | "lab" | "site", id: string, days = 14): string {
   return publicUrl(`/api/public/share/${signShareToken(shareSecret(), kind, id, new Date(Date.now() + days * 86400000))}`);
 }
 export const shareSecretForVerify = shareSecret;
