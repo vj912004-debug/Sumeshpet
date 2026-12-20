@@ -103,9 +103,23 @@ export async function postPurchaseBillVoucher(tx: Tx, ctx: ServiceCtx, billId: s
 
 export const invoiceBalance = (d: { grandTotal: { toString(): string }; paidAmount: { toString(): string } }) => D(d.grandTotal).sub(D(d.paidAmount));
 
+/** Open tax invoices of a customer, plus bills migrated as opening outstanding (kind "OPENING"), oldest first. */
 export async function openInvoices(tx: Tx, companyId: string, customerId: string) {
   const docs = await tx.salesDoc.findMany({ where: { companyId, customerId, docType: "TI", status: { in: ["APPROVED", "SENT"] } }, orderBy: { docDate: "asc" }, select: { id: true, docNo: true, docDate: true, dueDate: true, grandTotal: true, paidAmount: true, kind: true } });
-  return docs.map((d) => ({ ...d, balance: invoiceBalance(d) })).filter((d) => d.balance.gt(0));
+  const opening = await tx.openingBill.findMany({ where: { companyId, partyType: "CUSTOMER", partyId: customerId }, orderBy: { billDate: "asc" } });
+  const rows = [
+    ...opening.map((o) => ({ id: o.id, docNo: o.billNo, docDate: o.billDate, dueDate: o.dueDate as Date | null, grandTotal: o.amount, paidAmount: o.paidAmount, kind: "OPENING" })),
+    ...docs,
+  ];
+  return rows.map((d) => ({ ...d, balance: invoiceBalance(d) })).filter((d) => d.balance.gt(0)).sort((a, b) => a.docDate.getTime() - b.docDate.getTime());
+}
+
+/** Add to (or take back from) what was received against an invoice or an opening bill. */
+async function bumpPaid(tx: Tx, kind: "sale" | "purchase", id: string, delta: Decimal.Value) {
+  const amt = D(delta);
+  const data = { paidAmount: amt.gte(0) ? { increment: amt.toFixed(2) } : { decrement: amt.abs().toFixed(2) } };
+  const n = kind === "sale" ? await tx.salesDoc.updateMany({ where: { id }, data }) : await tx.purchaseDoc.updateMany({ where: { id }, data });
+  if (!n.count) await tx.openingBill.updateMany({ where: { id }, data });
 }
 
 /** Customer outstanding (ledger) and days overdue of the oldest unpaid invoice (credit rule 5). */
@@ -155,7 +169,7 @@ export async function createReceipt(ctx: ServiceCtx, r: ReceiptInput, tx: Tx) {
       allocations: { create: allocations.map((a) => ({ invoiceId: a.id, invoiceNo: open.find((o) => o.id === a.id)!.docNo, amount: a.amount })) },
     },
   });
-  for (const a of allocations) await tx.salesDoc.update({ where: { id: a.id }, data: { paidAmount: { increment: a.amount } } });
+  for (const a of allocations) await bumpPaid(tx, "sale", a.id, a.amount);
   await settleMilestones(tx, allocations.map((a) => a.id));
   const je = await postVoucher(tx, ctx, { voucherType: "RECEIPT", date: r.date, refType: "RCPT", refId: receipt.id, refNo: docNo, narration: `Receipt ${docNo} · ${customer.name}${r.reference ? ` · ${r.reference}` : ""}`, lines: receiptLines({ amount: amount.toString(), tdsAmount: tds.toString(), bankAccountId: bank.id, customer: { id: customer.id, name: customer.name } }) });
   await tx.receipt.update({ where: { id: receipt.id }, data: { journalId: je.id } });
@@ -179,7 +193,7 @@ export async function cancelReceipt(ctx: ServiceCtx, id: string, reason: string,
   if (!r) throw new BusinessError("Receipt not found.");
   if (r.status === "CANCELLED") throw new BusinessError("Already cancelled.");
   await cancelVouchersFor(tx, r.id, reason);
-  for (const a of r.allocations) await tx.salesDoc.update({ where: { id: a.invoiceId }, data: { paidAmount: { decrement: a.amount } } });
+  for (const a of r.allocations) await bumpPaid(tx, "sale", a.invoiceId, D(a.amount).neg());
   await tx.receipt.update({ where: { id: r.id }, data: { status: "CANCELLED", cancelledReason: reason } });
   await writeAudit({ companyId: ctx.companyId, user: ctx.user, action: "cancel", entity: "Receipt", entityId: r.id, label: `Receipt ${r.docNo}`, before: { status: "POSTED" }, after: { status: "CANCELLED", reason } }, tx);
 }
@@ -188,7 +202,12 @@ export async function cancelReceipt(ctx: ServiceCtx, id: string, reason: string,
 
 export async function openBills(tx: Tx, companyId: string, vendorId: string) {
   const bills = await tx.purchaseDoc.findMany({ where: { companyId, vendorId, docType: "BILL", status: "APPROVED" }, orderBy: { docDate: "asc" }, select: { id: true, docNo: true, vendorInvoiceNo: true, docDate: true, dueDate: true, netPayable: true, paidAmount: true } });
-  return bills.map((b) => ({ ...b, balance: D(b.netPayable).sub(D(b.paidAmount)) })).filter((b) => b.balance.gt(0));
+  const opening = await tx.openingBill.findMany({ where: { companyId, partyType: "VENDOR", partyId: vendorId }, orderBy: { billDate: "asc" } });
+  const rows = [
+    ...opening.map((o) => ({ id: o.id, docNo: o.billNo, vendorInvoiceNo: o.billNo as string | null, docDate: o.billDate, dueDate: o.dueDate as Date | null, netPayable: o.amount, paidAmount: o.paidAmount })),
+    ...bills,
+  ];
+  return rows.map((b) => ({ ...b, balance: D(b.netPayable).sub(D(b.paidAmount)) })).filter((b) => b.balance.gt(0)).sort((a, b) => a.docDate.getTime() - b.docDate.getTime());
 }
 
 export type PaymentInput = { vendorId: string; date: string; amount: string; mode: string; bankAccountId: string; reference?: string | null; notes?: string | null; allocations?: { billId: string; amount: string }[] };
@@ -222,7 +241,7 @@ export async function createVendorPayment(ctx: ServiceCtx, p: PaymentInput, tx: 
       allocations: { create: allocations.map((a) => ({ billId: a.id, billNo: open.find((o) => o.id === a.id)!.docNo, amount: a.amount })) },
     },
   });
-  for (const a of allocations) await tx.purchaseDoc.update({ where: { id: a.id }, data: { paidAmount: { increment: a.amount } } });
+  for (const a of allocations) await bumpPaid(tx, "purchase", a.id, a.amount);
   const je = await postVoucher(tx, ctx, { voucherType: "PAYMENT", date: p.date, refType: "PAY", refId: pay.id, refNo: docNo, narration: `Payment ${docNo} · ${vendor.name}${p.reference ? ` · ${p.reference}` : ""}`, lines: paymentLines({ amount: amount.toString(), bankAccountId: bank.id, vendor: { id: vendor.id, name: vendor.name } }) });
   await tx.vendorPayment.update({ where: { id: pay.id }, data: { journalId: je.id } });
   await writeAudit({ companyId: ctx.companyId, user: ctx.user, action: "create", entity: "VendorPayment", entityId: pay.id, label: `Payment ${docNo}`, after: { vendor: vendor.name, amount: amount.toFixed(2) } }, tx);
@@ -235,7 +254,7 @@ export async function cancelVendorPayment(ctx: ServiceCtx, id: string, reason: s
   if (!p) throw new BusinessError("Payment not found.");
   if (p.status === "CANCELLED") throw new BusinessError("Already cancelled.");
   await cancelVouchersFor(tx, p.id, reason);
-  for (const a of p.allocations) await tx.purchaseDoc.update({ where: { id: a.billId }, data: { paidAmount: { decrement: a.amount } } });
+  for (const a of p.allocations) await bumpPaid(tx, "purchase", a.billId, D(a.amount).neg());
   await tx.vendorPayment.update({ where: { id: p.id }, data: { status: "CANCELLED", cancelledReason: reason } });
   await writeAudit({ companyId: ctx.companyId, user: ctx.user, action: "cancel", entity: "VendorPayment", entityId: p.id, label: `Payment ${p.docNo}`, before: { status: "POSTED" }, after: { status: "CANCELLED", reason } }, tx);
 }
@@ -294,3 +313,30 @@ export async function postCustomerOpenings(tx: Tx, ctx: ServiceCtx, date: string
 }
 
 export const withTx = <T,>(fn: (tx: Tx) => Promise<T>) => prisma.$transaction((tx) => fn(tx), { timeout: 30000 });
+
+// ── Opening outstanding (STERP migration) ───────────────────
+
+export type OpeningBillInput = { partyType: "CUSTOMER" | "VENDOR"; partyId: string; partyName: string; billNo: string; billDate: string; dueDate: string; amount: string };
+
+/**
+ * One migrated outstanding bill: stored so it ages and takes allocations, and
+ * posted to the party ledger against "Opening balance difference".
+ */
+export async function createOpeningBill(ctx: ServiceCtx, b: OpeningBillInput, tx: Tx) {
+  const amt = D(b.amount);
+  if (amt.eq(0)) throw new BusinessError("The pending amount is zero.");
+  const dup = await tx.openingBill.findUnique({ where: { companyId_partyType_partyId_billNo: { companyId: ctx.companyId, partyType: b.partyType, partyId: b.partyId, billNo: b.billNo } } });
+  if (dup) throw new BusinessError(`Bill ${b.billNo} of ${b.partyName} is already imported.`);
+  const bill = await tx.openingBill.create({ data: { companyId: ctx.companyId, partyType: b.partyType, partyId: b.partyId, partyName: b.partyName, billNo: b.billNo, billDate: toDate(b.billDate), dueDate: toDate(b.dueDate), amount: amt.toFixed(2), createdById: ctx.user?.id } });
+  const party = { type: b.partyType, id: b.partyId, name: b.partyName };
+  const ctrl = b.partyType === "CUSTOMER" ? "DEBTORS" : "CREDITORS";
+  // customer: + is a receivable (Dr debtors); vendor: + is a payable (Cr creditors)
+  const partyDr = b.partyType === "CUSTOMER" ? amt.gt(0) : amt.lt(0);
+  const a = amt.abs().toFixed(2);
+  const je = await postVoucher(tx, ctx, {
+    voucherType: "OPENING", date: b.billDate, refType: "OPENING_BILL", refId: bill.id, refNo: b.billNo, narration: `Opening ${b.partyType === "CUSTOMER" ? "receivable" : "payable"} · ${b.partyName} · ${b.billNo}`,
+    lines: partyDr ? [{ kind: ctrl, debit: a, credit: "0.00", party }, { kind: "OPENING", debit: "0.00", credit: a }] : [{ kind: "OPENING", debit: a, credit: "0.00" }, { kind: ctrl, debit: "0.00", credit: a, party }],
+  });
+  await tx.openingBill.update({ where: { id: bill.id }, data: { journalId: je.id } });
+  return bill;
+}

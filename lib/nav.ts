@@ -33,6 +33,7 @@ export const NAV: NavGroup[] = [
       { module: "sell.proforma", label: "Proforma invoices", href: "/sell/proforma", phase: 1, keywords: ["pi"] },
       { module: "sell.sales-order", label: "Sales orders", href: "/sell/sales-orders", phase: 1, keywords: ["so"] },
       { module: "master.customer", label: "Customers", href: "/sell/customers", phase: 1, keywords: ["party", "gstin"] },
+      { module: "sell.tender", label: "Tenders", href: "/sell/tenders", phase: 4, keywords: ["emd", "bank guarantee", "bg", "bid"] },
     ],
   },
   {
@@ -90,21 +91,23 @@ export const NAV: NavGroup[] = [
       { module: "money.ledger", label: "Ledgers & journals", href: "/money/ledgers", phase: 3, keywords: ["trial balance", "p&l", "profit", "day book", "journal"] },
       { module: "money.bank", label: "Bank reconciliation", href: "/money/bank", phase: 3 },
       { module: "money.gst", label: "GST reports", href: "/money/gst", phase: 3, keywords: ["gstr"] },
+      { module: "money.ledger", label: "Tally export", href: "/money/tally", phase: 4, keywords: ["tally", "xml", "export vouchers"] },
     ],
   },
   {
     key: "people", label: "People", icon: "Users",
     items: [
-      { module: "people.employee", label: "Employees", href: "/people/employees", phase: 4 },
-      { module: "people.attendance", label: "Attendance & leave", href: "/people/attendance", phase: 4 },
-      { module: "people.payroll", label: "Payroll", href: "/people/payroll", phase: 4 },
+      { module: "people.employee", label: "Employees", href: "/people/employees", phase: 4, keywords: ["staff", "hr"] },
+      { module: "people.attendance", label: "Attendance & leave", href: "/people/attendance", phase: 4, keywords: ["leave", "holiday", "absent"] },
+      { module: "people.payroll", label: "Payroll", href: "/people/payroll", phase: 4, keywords: ["salary", "payslip", "pf", "esi", "pt"] },
     ],
   },
   {
     key: "insights", label: "Insights", icon: "Gauge",
     items: [
-      { module: "insights.cockpit", label: "Owner cockpit", href: "/insights/cockpit", phase: 4 },
-      { module: "insights.reports", label: "Reports", href: "/insights/reports", phase: 4 },
+      { module: "insights.cockpit", label: "Owner cockpit", href: "/insights/cockpit", phase: 4, keywords: ["dashboard", "kpi", "cash flow"] },
+      { module: "insights.reports", label: "Reports", href: "/insights/reports", phase: 4, keywords: ["report library", "scheduled reports"] },
+      { module: "insights.reports", label: "Machine history", href: "/insights/machines", phase: 4, keywords: ["serial", "machine", "warranty", "history"] },
     ],
   },
   {
@@ -117,6 +120,10 @@ export const NAV: NavGroup[] = [
       { module: "settings.masters", label: "Masters & GST rates", href: "/settings/masters", phase: 1, keywords: ["uom", "unit", "tax", "gst rate", "location", "terms", "price list"] },
       { module: "settings.approvals", label: "Approval rules", href: "/settings/approvals", phase: 1, keywords: ["discount", "credit limit"] },
       { module: "settings.import", label: "Import from Excel", href: "/settings/import", phase: 1, keywords: ["excel", "csv", "upload", "sterp"] },
+      { module: "settings.print", label: "Print formats", href: "/settings/print", phase: 4, keywords: ["letterhead", "logo", "print designer", "pdf"] },
+      { module: "settings.messaging", label: "Messaging", href: "/settings/messaging", phase: 4, keywords: ["whatsapp", "email", "templates", "sms"] },
+      { module: "settings.portal", label: "Customer portal", href: "/settings/portal", phase: 4, keywords: ["portal users", "invite"] },
+      { module: "settings.backup", label: "Backups", href: "/settings/backups", phase: 4, keywords: ["restore", "pg_dump"] },
       { module: "settings.audit", label: "Audit log", href: "/settings/audit", phase: 0 },
       { module: "home", label: "Design system", href: "/design", phase: 0, keywords: ["components", "storybook"] },
     ],
@@ -124,7 +131,7 @@ export const NAV: NavGroup[] = [
 ];
 
 /** The phase that is live now; screens with a higher phase show a "coming in Phase N" page. */
-export const CURRENT_PHASE = 3;
+export const CURRENT_PHASE = 4;
 
 export const ALL_NAV_ITEMS: NavItem[] = NAV.flatMap((g) => g.items);
 

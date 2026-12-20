@@ -87,7 +87,11 @@ export async function profitAndLoss(companyId: string, from: string, to: string)
 /** Receivables: open invoices with age, per customer, and bucket totals. */
 export async function receivables(companyId: string, asOf = todayIst()) {
   const docs = await prisma.salesDoc.findMany({ where: { companyId, docType: "TI", status: { in: ["APPROVED", "SENT"] }, docDate: { lte: day(asOf) } }, select: { id: true, docNo: true, docDate: true, dueDate: true, customerId: true, customerName: true, grandTotal: true, paidAmount: true, kind: true }, orderBy: { docDate: "asc" } });
-  const open = docs.map((d) => ({ id: d.id, docNo: d.docNo, docDate: isoDate(d.docDate), dueDate: isoDate(d.dueDate ?? d.docDate), customerId: d.customerId, customerName: d.customerName, kind: d.kind, total: D(d.grandTotal).toFixed(2), balance: D(d.grandTotal).sub(d.paidAmount.toString()).toFixed(2) })).filter((d) => D(d.balance).gt(0)).map((d) => ({ ...d, bucket: ageBucket(d.dueDate, asOf), daysOverdue: Math.max(0, Math.round((Date.parse(asOf) - Date.parse(d.dueDate)) / 86400000)) }));
+  const opening = await prisma.openingBill.findMany({ where: { companyId, partyType: "CUSTOMER", billDate: { lte: day(asOf) } }, orderBy: { billDate: "asc" } });
+  const open = [
+    ...opening.map((o) => ({ id: o.id, docNo: o.billNo, docDate: isoDate(o.billDate), dueDate: isoDate(o.dueDate), customerId: o.partyId, customerName: o.partyName, kind: "OPENING", total: D(o.amount).toFixed(2), balance: D(o.amount).sub(o.paidAmount.toString()).toFixed(2) })),
+    ...docs.map((d) => ({ id: d.id, docNo: d.docNo, docDate: isoDate(d.docDate), dueDate: isoDate(d.dueDate ?? d.docDate), customerId: d.customerId, customerName: d.customerName, kind: d.kind as string, total: D(d.grandTotal).toFixed(2), balance: D(d.grandTotal).sub(d.paidAmount.toString()).toFixed(2) })),
+  ].filter((d) => D(d.balance).gt(0)).map((d) => ({ ...d, bucket: ageBucket(d.dueDate, asOf), daysOverdue: Math.max(0, Math.round((Date.parse(asOf) - Date.parse(d.dueDate)) / 86400000)) }));
   const customers = new Map<string, { customerId: string; customerName: string; items: typeof open }>();
   for (const o of open) { const c = customers.get(o.customerId) ?? { customerId: o.customerId, customerName: o.customerName, items: [] }; c.items.push(o); customers.set(o.customerId, c); }
   const limits = await prisma.customer.findMany({ where: { id: { in: [...customers.keys()] } }, select: { id: true, creditLimit: true } });
@@ -99,7 +103,11 @@ export async function receivables(companyId: string, asOf = todayIst()) {
 
 export async function payables(companyId: string, asOf = todayIst()) {
   const bills = await prisma.purchaseDoc.findMany({ where: { companyId, docType: "BILL", status: "APPROVED" }, select: { id: true, docNo: true, vendorInvoiceNo: true, docDate: true, vendorInvoiceDate: true, dueDate: true, vendorId: true, vendorName: true, netPayable: true, paidAmount: true }, orderBy: { docDate: "asc" } });
-  const open = bills.map((b) => ({ id: b.id, docNo: b.docNo, vendorInvoiceNo: b.vendorInvoiceNo, docDate: isoDate(b.vendorInvoiceDate ?? b.docDate), dueDate: isoDate(b.dueDate ?? b.docDate), vendorId: b.vendorId!, vendorName: b.vendorName ?? "", total: D(b.netPayable).toFixed(2), balance: D(b.netPayable).sub(b.paidAmount.toString()).toFixed(2) })).filter((b) => D(b.balance).gt(0)).map((b) => ({ ...b, bucket: ageBucket(b.dueDate, asOf), daysOverdue: Math.max(0, Math.round((Date.parse(asOf) - Date.parse(b.dueDate)) / 86400000)) }));
+  const opening = await prisma.openingBill.findMany({ where: { companyId, partyType: "VENDOR", billDate: { lte: day(asOf) } }, orderBy: { billDate: "asc" } });
+  const open = [
+    ...opening.map((o) => ({ id: o.id, docNo: o.billNo, vendorInvoiceNo: o.billNo as string | null, docDate: isoDate(o.billDate), dueDate: isoDate(o.dueDate), vendorId: o.partyId, vendorName: o.partyName, total: D(o.amount).toFixed(2), balance: D(o.amount).sub(o.paidAmount.toString()).toFixed(2), isOpening: true })),
+    ...bills.map((b) => ({ id: b.id, docNo: b.docNo, vendorInvoiceNo: b.vendorInvoiceNo, docDate: isoDate(b.vendorInvoiceDate ?? b.docDate), dueDate: isoDate(b.dueDate ?? b.docDate), vendorId: b.vendorId!, vendorName: b.vendorName ?? "", total: D(b.netPayable).toFixed(2), balance: D(b.netPayable).sub(b.paidAmount.toString()).toFixed(2), isOpening: false })),
+  ].filter((b) => D(b.balance).gt(0)).map((b) => ({ ...b, bucket: ageBucket(b.dueDate, asOf), daysOverdue: Math.max(0, Math.round((Date.parse(asOf) - Date.parse(b.dueDate)) / 86400000)) }));
   const vendors = new Map<string, { vendorId: string; vendorName: string; items: typeof open }>();
   for (const o of open) { const v = vendors.get(o.vendorId) ?? { vendorId: o.vendorId, vendorName: o.vendorName, items: [] }; v.items.push(o); vendors.set(o.vendorId, v); }
   return { asOf, bills: open, summary: ageing(open, asOf), byVendor: [...vendors.values()].map((v) => ({ vendorId: v.vendorId, vendorName: v.vendorName, ...ageing(v.items, asOf) })).sort((a, b) => D(b.total).cmp(a.total)) };

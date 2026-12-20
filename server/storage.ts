@@ -1,7 +1,6 @@
-import "server-only";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 /**
  * Object storage. Uses S3-compatible storage (AWS S3, Cloudflare R2, MinIO)
@@ -44,4 +43,12 @@ export async function getObject(key: string): Promise<Buffer> {
     return Buffer.from(await r.Body!.transformToByteArray());
   }
   return readFile(safe(key));
+}
+
+export async function deleteObject(key: string) {
+  if (bucket) {
+    await s3().send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    return;
+  }
+  await unlink(safe(key)).catch(() => undefined);
 }

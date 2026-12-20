@@ -22,7 +22,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!d || !can(user.permissions, PURCHASE_MODULE[d.docType as PurchaseDocType], "view")) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const t = d.docType as PurchaseDocType;
   const priced = ["PO", "BILL", "GRN"].includes(t) && !isFieldHidden(user.permissions, "PurchaseDocLine", "rate");
-  const company = await pdfCompany(user.companyId);
+  const company = await pdfCompany(user.companyId, "PURCHASE");
   const loc = d.locationId ? await prisma.location.findUnique({ where: { id: d.locationId } }) : null;
   const v = d.vendor;
   const vendorBox = { label: t === "BILL" ? "Supplier" : "To (vendor)", lines: [d.vendorName ?? "", [v?.line1, v?.city, v?.state && `${v.state} ${v.pincode ?? ""}`].filter(Boolean).join(", "), d.vendorGstin ? `GSTIN ${d.vendorGstin}` : "", [v?.phone, v?.email].filter(Boolean).join(" · ")] };

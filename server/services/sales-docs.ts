@@ -1,4 +1,5 @@
 import Decimal from "decimal.js";
+import { fanOutNotification } from "./messaging";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { writeAudit } from "../audit";
@@ -203,6 +204,7 @@ async function notifyRole(tx: Tx, companyId: string, roleKey: string, n: { title
   const users = await tx.user.findMany({ where: { companyId, isActive: true, role: { key: { in: [roleKey, "owner"] } } }, select: { id: true } });
   if (!users.length) return;
   await tx.notification.createMany({ data: users.map((u) => ({ companyId, userId: u.id, kind: n.kind ?? "attention", title: n.title, body: n.body, href: n.href, entity: "SalesDoc", entityId: n.entityId, dueAt: new Date() })) });
+  await fanOutNotification(tx, companyId, users.map((u) => u.id), { kind: n.kind ?? "attention", title: n.title, body: n.body, href: n.href });
 }
 
 async function docMetrics(tx: Tx, doc: { id: string; companyId: string; docType: string; kind: string; grandTotal: Prisma.Decimal; customerId: string }) {

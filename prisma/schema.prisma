@@ -2705,26 +2705,28 @@ model MessageLog {
   createdByName String?
   companyId     String
 
-  channel     String
-  toAddress   String
-  toName      String?
-  templateKey String?
-  subject     String?
-  body        String
+  channel       String
+  toAddress     String
+  toName        String?
+  templateKey   String?
+  subject       String?
+  body          String
   /// links shared in the message (e.g. a PDF)
-  linkUrl     String?
+  linkUrl       String?
   /// QUEUED | SENT | FAILED | SKIPPED
-  status      String    @default("QUEUED")
-  provider    String?
-  providerRef String?
-  error       String?
-  attempts    Int       @default(0)
-  sentAt      DateTime?
-  entity      String?
-  entityId    String?
+  status        String    @default("QUEUED")
+  provider      String?
+  providerRef   String?
+  error         String?
+  attempts      Int       @default(0)
+  /// when a queued (or re-queued) message may be sent
+  nextAttemptAt DateTime  @default(now())
+  sentAt        DateTime?
+  entity        String?
+  entityId      String?
 
   @@index([companyId, createdAt])
-  @@index([status])
+  @@index([status, nextAttemptAt])
   @@index([entity, entityId])
 }
 

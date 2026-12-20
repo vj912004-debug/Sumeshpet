@@ -1,28 +1,27 @@
+import { createContext, useContext } from "react";
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
-import { formatDate } from "@/lib/format";
 import { registerFonts } from "./sales-doc-pdf";
+import type { ResolvedPrint } from "../print";
+import { Letterhead, PdfFooter, Watermark, pageStyle, printOf } from "./letterhead";
 
 /**
  * A plain, structured PDF for operational documents (rental agreement, challans,
  * site reports, lab reports). Content is described as blocks so each document
  * only maps its data, and the look stays consistent with the sales PDFs.
  */
-const INK = "#0E1726";
 const MUTED = "#4F5A6C";
 const LINE = "#D5DBE3";
 const AMBER = "#D9822B";
 const s = StyleSheet.create({
-  page: { fontFamily: ["Inter", "InterExt"] as unknown as string, fontSize: 8.5, color: INK, paddingTop: 32, paddingBottom: 48, paddingHorizontal: 34, lineHeight: 1.35 },
   row: { flexDirection: "row" },
   muted: { color: MUTED },
   label: { fontSize: 7, color: MUTED, textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 3, fontWeight: 600 },
   box: { borderWidth: 0.75, borderColor: LINE, borderRadius: 3, padding: 8 },
   th: { fontSize: 7, color: MUTED, fontWeight: 600, textTransform: "uppercase", paddingVertical: 4, paddingHorizontal: 4 },
   td: { paddingVertical: 4, paddingHorizontal: 4 },
-  footer: { position: "absolute", bottom: 20, left: 34, right: 34, flexDirection: "row", justifyContent: "space-between", fontSize: 7, color: MUTED },
 });
 
-export type PdfCompany = { legalName: string; gstin: string; pan: string; address: string; phone?: string | null; email?: string | null };
+export type PdfCompany = { legalName: string; gstin: string; pan: string; address: string; phone?: string | null; email?: string | null; print?: ResolvedPrint | null };
 export type PdfColumn = { label: string; width: string; align?: "left" | "right"; mono?: boolean };
 export type PdfBlock =
   | { kind: "parties"; boxes: { label: string; lines: string[] }[] }
@@ -37,7 +36,10 @@ export type SimplePdfData = { title: string; docNo: string; docDate: string; wat
 
 const safe = (t: string) => t.replace(/≤/g, "<=").replace(/≥/g, ">=").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/→/g, "->");
 
+const HeaderFill = createContext("#EEF1F5");
+
 function Block({ b }: { b: PdfBlock }) {
+  const fill = useContext(HeaderFill);
   switch (b.kind) {
     case "parties":
       return (
@@ -67,7 +69,7 @@ function Block({ b }: { b: PdfBlock }) {
       return (
         <View style={{ marginBottom: 8 }}>
           {b.title && <Text style={s.label}>{b.title}</Text>}
-          <View style={[s.row, { backgroundColor: "#EEF1F5", borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: LINE }]}>
+          <View style={[s.row, { backgroundColor: fill, borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: LINE }]}>
             {b.columns.map((c) => <Text key={c.label} style={[s.th, { width: c.width, textAlign: c.align ?? "left" }]}>{c.label}</Text>)}
           </View>
           {b.rows.length === 0 && <Text style={[s.td, s.muted]}>{b.empty ?? "Nothing recorded."}</Text>}
@@ -124,31 +126,16 @@ function Block({ b }: { b: PdfBlock }) {
 
 export function SimplePdf({ d }: { d: SimplePdfData }) {
   registerFonts();
+  const P = printOf(d.company.print);
   return (
     <Document title={`${d.title} ${d.docNo}`} author={d.company.legalName} creator="Sumesh ERP">
-      <Page size="A4" style={s.page} wrap>
-        {d.watermark && <Text fixed style={{ position: "absolute", top: 330, left: 110, fontSize: 64, color: "#E9EDF2", transform: "rotate(-30deg)", fontWeight: 700 }}>{d.watermark.toUpperCase()}</Text>}
-        <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start", borderBottomWidth: 2, borderBottomColor: INK, paddingBottom: 10, marginBottom: 10 }]}>
-          <View style={{ width: "62%" }}>
-            <View style={[s.row, { alignItems: "center", marginBottom: 4 }]}>
-              <View style={{ width: 18, height: 18, backgroundColor: INK, borderRadius: 3, marginRight: 6, alignItems: "center", justifyContent: "center" }}><View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: AMBER }} /></View>
-              <Text style={{ fontSize: 13, fontWeight: 700 }}>{d.company.legalName}</Text>
-            </View>
-            <Text style={s.muted}>{d.company.address}</Text>
-            <Text style={s.muted}>{[d.company.phone, d.company.email].filter(Boolean).join("  ·  ")}</Text>
-            <Text style={{ marginTop: 2 }}>GSTIN <Text style={{ fontFamily: "Mono" }}>{d.company.gstin}</Text>   PAN <Text style={{ fontFamily: "Mono" }}>{d.company.pan}</Text></Text>
-          </View>
-          <View style={{ alignItems: "flex-end" }}>
-            <Text style={{ fontSize: 15, fontWeight: 700 }}>{d.title.toUpperCase()}</Text>
-            <Text style={{ fontFamily: "Mono", fontSize: 10, marginTop: 5 }}>{d.docNo}</Text>
-            <Text style={s.muted}>Date {formatDate(d.docDate)}</Text>
-          </View>
-        </View>
-        {d.blocks.map((b, i) => <Block key={i} b={b} />)}
-        <View style={s.footer} fixed>
-          <Text>{d.title} {d.docNo}{d.footerNote ? ` · ${d.footerNote}` : ""}</Text>
-          <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
-        </View>
+      <Page size={P.paper} style={pageStyle(P)} wrap>
+        <Watermark text={d.watermark} print={P} />
+        <Letterhead company={d.company} title={d.title} docNo={d.docNo} docDate={d.docDate} print={P} />
+        <HeaderFill.Provider value={P.tableHeaderFill}>
+          {d.blocks.map((b, i) => <Block key={i} b={b} />)}
+        </HeaderFill.Provider>
+        <PdfFooter left={`${d.title} ${d.docNo}${d.footerNote ? ` · ${d.footerNote}` : ""}`} print={P} />
       </Page>
     </Document>
   );

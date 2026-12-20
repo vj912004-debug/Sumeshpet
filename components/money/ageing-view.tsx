@@ -38,7 +38,7 @@ export function AgeingView({ ar, ap, rt, companyName, show }: { ar: AR | null; a
               selected={party} onSelect={setParty} ledgerHref={(id) => `/money/ledgers?tab=ledger&party=${id}`} onRemind={(id) => setRemind(id)} />
             <section>
               <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-subtle">Open invoices{party && ` · ${ar.byCustomer.find((c) => c.customerId === party)?.customerName}`}{party && <button type="button" className="ml-2 cursor-pointer text-info normal-case tracking-normal hover:underline" onClick={() => setParty(null)}>show all</button>}</h3>
-              <DocTable rows={ar.invoices.filter((i) => !party || i.customerId === party).map((i) => ({ id: i.id, href: `/money/invoices/${i.id}`, docNo: i.docNo, party: i.customerName, date: i.docDate, due: i.dueDate, total: i.total, balance: i.balance, days: i.daysOverdue }))} />
+              <DocTable rows={ar.invoices.filter((i) => !party || i.customerId === party).map((i) => ({ id: i.id, href: i.kind === "OPENING" ? null : `/money/invoices/${i.id}`, docNo: i.docNo, party: i.customerName, date: i.docDate, due: i.dueDate, total: i.total, balance: i.balance, days: i.daysOverdue }))} />
             </section>
           </TabsContent>
         )}
@@ -47,7 +47,7 @@ export function AgeingView({ ar, ap, rt, companyName, show }: { ar: AR | null; a
           <TabsContent value="ap" className="space-y-4 pt-4">
             <Buckets buckets={ap.summary.buckets} />
             <PartyTable head="Vendor" rows={ap.byVendor.map((v) => ({ id: v.vendorId, name: v.vendorName, buckets: v.buckets, total: v.total, extra: null, limit: null }))} selected={null} onSelect={() => {}} ledgerHref={(id) => `/money/ledgers?tab=ledger&party=${id}`} payHref={(id) => `/money/payments?new=1&vendor=${id}`} />
-            <DocTable rows={ap.bills.map((b) => ({ id: b.id, href: `/buy/bills/${b.id}`, docNo: b.vendorInvoiceNo ? `${b.docNo} · ${b.vendorInvoiceNo}` : b.docNo, party: b.vendorName, date: b.docDate, due: b.dueDate, total: b.total, balance: b.balance, days: b.daysOverdue }))} />
+            <DocTable rows={ap.bills.map((b) => ({ id: b.id, href: b.isOpening ? null : `/buy/bills/${b.id}`, docNo: b.isOpening ? b.docNo : b.vendorInvoiceNo ? `${b.docNo} · ${b.vendorInvoiceNo}` : b.docNo, party: b.vendorName, date: b.docDate, due: b.dueDate, total: b.total, balance: b.balance, days: b.daysOverdue }))} />
           </TabsContent>
         )}
 
@@ -128,7 +128,7 @@ function PartyTable({ head, rows, selected, onSelect, ledgerHref, onRemind, payH
   );
 }
 
-type DRow = { id: string; href: string; docNo: string; party: string; date: string; due: string; total: string; balance: string; days: number };
+type DRow = { id: string; href: string | null; docNo: string; party: string; date: string; due: string; total: string; balance: string; days: number };
 function DocTable({ rows }: { rows: DRow[] }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-border bg-surface">
@@ -137,7 +137,7 @@ function DocTable({ rows }: { rows: DRow[] }) {
         <tbody>
           {rows.map((r) => (
             <tr key={r.id} className="border-t border-border">
-              <td className="px-3 py-1.5"><Link href={r.href} className="font-mono text-xs text-info hover:underline">{r.docNo}</Link></td>
+              <td className="px-3 py-1.5">{r.href ? <Link href={r.href} className="font-mono text-xs text-info hover:underline">{r.docNo}</Link> : <span className="font-mono text-xs">{r.docNo} <span className="font-sans text-subtle">· opening</span></span>}</td>
               <td className="truncate">{r.party}</td><td className="font-mono text-xs">{formatDate(r.date)}</td><td className="font-mono text-xs">{formatDate(r.due)}</td>
               <td className="px-3 text-right font-mono text-muted">{formatIndianNumber(r.total, 2)}</td><td className="px-3 text-right font-mono">{formatIndianNumber(r.balance, 2)}</td>
               <td className={cn("px-3 text-right font-mono text-xs", r.days > 60 ? "font-semibold text-danger" : r.days > 0 ? "text-danger" : "text-muted")}>{r.days > 0 ? `${r.days}d` : "—"}</td>
