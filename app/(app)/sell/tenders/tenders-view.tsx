@@ -155,7 +155,7 @@ function TenderDialog({ open, onOpenChange, initial, customers, quotes, onSaved 
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Tender number" error={errors.tenderNo} required><Input value={f.tenderNo} onChange={up("tenderNo")} className="font-mono" /></Field>
             <Field label="Issuing authority" error={errors.authority} required><Input value={f.authority} onChange={up("authority")} placeholder="e.g. Demo State Transmission Corp" /></Field>
-            <Field label="For" error={errors.title} required className="sm:col-span-2"><Input value={f.title} onChange={up("title")} placeholder="Supply of 6000 LPH transformer oil filtration plant" /></Field>
+            <Field label="Subject of the tender" error={errors.title} required className="sm:col-span-2"><Input value={f.title} onChange={up("title")} placeholder="Supply of 6000 LPH transformer oil filtration plant" /></Field>
             <Field label="Customer (if in masters)"><Combobox options={customers} value={f.customerId} onChange={(v) => setF({ ...f, customerId: v, quotationId: "" })} placeholder="Optional" /></Field>
             <Field label="Portal"><Input value={f.portal} onChange={up("portal")} placeholder="GeM, eProcure, nProcure…" /></Field>
             <Field label="Published on" error={errors.publishedOn}><Input type="date" value={f.publishedOn} onChange={up("publishedOn")} /></Field>

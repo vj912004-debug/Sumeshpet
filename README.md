@@ -2,7 +2,7 @@
 
 Cloud ERP + CRM for **Sumesh Petroleum Pvt Ltd**, covering manufacturing, service and rental of transformer oil filtration plants. It replaces STERP.
 
-> Status: **Phase 3: Make + Buy + Dispatch + Money** (see `CHANGELOG.md`). The phase plan is in `docs/ROADMAP.md`.
+> Status: **Phase 4: Platform** (see `CHANGELOG.md`). The phase plan is in `docs/ROADMAP.md`.
 
 ## Quick start (local)
 
@@ -17,7 +17,7 @@ npm run dev                   # http://localhost:3000
 npm run worker                # background jobs (separate terminal)
 ```
 
-Sign in as `owner@demo.sumesh.local` / `Demo@1234`. Other roles use the same password: `sales@`, `production@`, `stores@`, `purchase@`, `qc@`, `service@`, `technician@`, `rental@`, `accounts@`, `viewer@` (all `@demo.sumesh.local`).
+Sign in as `owner@demo.sumesh.local` / `Demo@1234`. Other roles use the same password: `sales@`, `production@`, `stores@`, `purchase@`, `qc@`, `service@`, `technician@`, `rental@`, `accounts@`, `viewer@` (all `@demo.sumesh.local`). The customer portal login is `customer@demo.sumesh.local`.
 
 ## Try the sell flow (demo data)
 
@@ -33,6 +33,14 @@ Sign in as `owner@demo.sumesh.local` / `Demo@1234`. Other roles use the same pas
 2. **Serve**: sign in as `service@…`. **Serve → Service calls → Log call**, then **Schedule a visit**: the best free technician is suggested.
 3. **Technician app**: on a phone (or a narrow window) sign in as `technician@…` and open `/tech`. Start a job, turn the network off, fill the wizard and submit. The report waits in the outbox and is filed when you are back online.
 4. As `service@…`, **Serve → Site reports → Verify report**. Oil trends are under **Serve → Equipment**; scan a QR sticker (or open `/q/<token>`) to raise a request without signing in.
+
+## Try the platform (demo data)
+
+1. **Owner**: open **Insights → Owner cockpit** for KPIs, the sales trend and the 8-week cash forecast. **Insights → Reports** runs, saves, exports and schedules any report.
+2. **Portal**: sign in as `customer@…`. You see only Demo Gujarat Power's documents, rentals and certificates; **Service → Raise a call** reaches the service desk. As owner, **Settings → Customer portal → Invite contact** creates more logins.
+3. **Payroll**: as owner, **People → Payroll**, open the draft run, **Approve**, **Post salary journal**, **Record payment**, then download the bank file and payslips.
+4. **Send**: open an approved quotation and click **Send**: e-mail attaches the PDF, WhatsApp sends a 14-day link. Everything sent is in **Settings → Messaging → Outbox**.
+5. **Print formats**, **Backups**, **Money → Tally export** and **Sell → Tenders** are in the menu; the command palette (Ctrl K) finds all of them.
 
 ## Docker
 

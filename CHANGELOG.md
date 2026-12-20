@@ -1,5 +1,90 @@
 # Changelog
 
+## Phase 4: Platform (2026-12-20)
+
+### Owner cockpit and Today
+- **Owner cockpit** (`/insights/cockpit`): sales this month and FY, collections, receivables and overdue, order book, fleet utilisation and open service calls.
+  - A 12-month sales trend split by machines, service, rental and spares, with a chart/table toggle.
+  - Receivables ageing, top debtors, order book by stage, fleet and cash.
+  - An **8-week cash-flow forecast**: invoice due dates, open milestones, rental billing, payables and payroll on the 7th.
+- **Today** gains a **People desk** (staff not marked today, leave to approve, payroll to run or finish) and a **Tenders** desk (bids due in 7 days, guarantees expiring, EMD to recover).
+
+### Customer 360 and machine history
+- A **360°** tab on every customer: orders, invoices, receivables, rentals, service calls, AMCs, equipment and oil verdicts on one screen.
+- **Machine history by serial** (`/insights/machines`): build (WO, QC, test certificate), dispatch, warranty, service visits, lab results and rentals. Typing a serial in the command palette offers it.
+
+### Report library
+- **16 reports**, among them sales register, quote conversion, order book, receivables/payables ageing, collections, stock summary, purchase register, fleet utilisation, rental billing, service SLA, technician utilisation, oil results, attendance and payroll register.
+- Reports with cost, rate or salary columns run only for roles allowed to see them. This is checked on the server for the screen, the Excel export and scheduled e-mails.
+- **Saved views** (personal or shared by the owner) and **scheduled e-mail reports**: daily, weekly or monthly, sent as Excel and run with the permissions of the person who set them up.
+
+### People (HR and payroll)
+- **Employees**: department, bank and statutory details (PAN, UAN, ESIC), link to a login and a technician, salary structure.
+  - Salary is shown only to roles with salary rights, in the UI and the API.
+- **Attendance**: a month grid with a dropdown per cell; "Everyone else present today"; site days filled from technicians' service visits; holidays.
+- **Leave**: CL / SL / EL / LOP with balances. Approve or reject (nobody approves their own leave).
+- **Payroll**: run → approve (attendance for the month is locked) → post salary journal → record the bank transfer.
+  - Calculates PF, ESI, professional tax and TDS, site allowance, overtime and other deductions.
+  - **Payslip PDFs**; each employee can download their own once the payroll is approved.
+  - The **bank transfer file** (Excel) has PF and ESI registers and a "check before upload" sheet for missing bank details.
+
+### Customer portal
+- Customer contacts sign in at the same address and land on `/portal`. They see only their own records:
+  - quotes, invoices and payments, with PDFs;
+  - rentals;
+  - test certificates, lab reports and verified service reports;
+  - their equipment.
+- They can **raise a breakdown call**, limited to 5 an hour. It reaches the service desk with source *Portal*.
+- **Settings → Customer portal**: invite a contact (temporary password shown once, sent by e-mail and optionally WhatsApp, and blanked out in the message log), turn access off (signs them out), reset the password.
+- A portal session can never open staff screens or APIs.
+
+### Messaging and notifications
+- **Send by e-mail or WhatsApp** from quotations, proformas, orders, invoices, test certificates, lab reports and site reports.
+  - E-mail attaches the PDF.
+  - WhatsApp carries a signed link that expires in 14 days.
+  - Sending marks an approved document *Sent*.
+- **Settings → Messaging**: templates with placeholders, the **outbox** with delivery status and retry, provider status and a test message.
+  - Providers: SMTP for e-mail, the Meta WhatsApp Cloud API, or a sandbox that only logs.
+  - Failed messages retry after 2, 10 and 30 minutes.
+- **Notification centre** (`/notifications`): all notifications, mark read, dismiss. Each person chooses which kinds also come by e-mail or WhatsApp.
+
+### Print designer
+- **Settings → Print formats**: one default format per group (sales, purchase, operational).
+  - Set the logo, layout, colours, text size, margins, header lines, footer, bank details, signature, page numbers and a DRAFT watermark.
+  - A **live PDF preview** renders a real recent document.
+  - Contrast warnings appear when text or table headings would print poorly.
+- Every PDF in the system uses the formats, payslips included.
+
+### STERP import and Tally export
+- The import wizard adds **opening stock**, **bill-wise receivables and payables** (they age like invoices and take receipt/payment allocations) and **employees**.
+  - It **detects the file type** from its headings.
+  - It **remembers column mappings** by name, e.g. "STERP export".
+- **Money → Tally export**: posted vouchers plus the ledgers they use, as Tally XML, by date range and voucher type, with an audit trail.
+
+### Tenders (optional)
+- A tender register with due dates, estimate and quoted value, EMD (DD / BG / online / exempt), bank guarantee and expiry, a linked quotation and documents.
+- Status flow: Preparing → Submitted → Won / Lost / Cancelled.
+- Reminders 3 days before a bid is due and 15 days before a guarantee expires. A lost or cancelled tender reminds accounts to recover the EMD.
+
+### Backups
+- **Nightly `pg_dump` at 02:30**. Retention: every backup for 14 days, then one a week for 8 weeks and one a month for a year. Owners are notified if a backup fails.
+- **Settings → Backups**: history, **Back up now** and download (owner only), and the restore steps (`scripts/restore.sh`).
+
+### Jobs (Asia/Kolkata)
+- `message-dispatch` (every 2 min), `backup-nightly` (02:30), `scheduled-reports` (hourly at :05), `tender-alerts` (09:10).
+
+### Demo data
+- 18 Demo employees with three months of attendance, leave (approved, rejected, pending), a paid and a draft payroll, two print formats, message templates and an outbox (one failed message), four tenders, opening payables, a scheduled report and a saved view.
+- Portal login: `customer@demo.sumesh.local` / `Demo@1234` (Demo Gujarat Power Transmission Ltd).
+
+### Tests
+- Unit tests for payroll, leave, attendance, messaging, print settings, backups retention, Tally XML, reports and the cash forecast.
+- Playwright `phase4.spec.ts` covers four flows:
+  - Portal: invite, sign-in, isolation, and raising a call.
+  - Payroll: approve, post, and download a payslip.
+  - Send: record a tender and e-mail a quotation.
+  - Owner: cockpit, report export, print preview and Tally export.
+
 ## Phase 3: Make + Buy + Dispatch + Money (2026-12-19)
 
 ### Make

@@ -61,8 +61,19 @@ Unchanged from Phase 0:
 - **Credit control**: the approval rules `CREDIT_LIMIT` and `OVERDUE_DAYS` apply to machine SOs and TIs (outstanding + this document against the limit). Rental and service billing runs are not held.
 - **Jobs (Asia/Kolkata)**: `einvoice-retry` (*/20 min), `stock-reorder-check` (07:50), `work-order-late` (08:35), `payment-reminders` (09:40), Monday to Saturday.
 
+## Phase 4: platform
+- **Portal sessions**: a `User` with `customerId` is a portal user. `getCurrentUser()` returns null for them, so every staff page, action and API refuses them. `requirePortalUser()` guards `/portal/*`, and `server/queries/portal.ts` scopes every query to the customer. Portal PDFs (`/api/portal/pdf/[kind]/[id]`) check ownership with `portalCanSee` and are audited.
+- **Share links**: `lib/platform` signs `kind:id:expiry` with HMAC using `BETTER_AUTH_SECRET`. `/api/public/share/[token]` serves the PDF and returns 410 once the link has expired.
+- **Messaging**: `MessageLog` is the outbox. `queueMessage` renders a `MessageTemplate`, validates the address (a bad one is logged SKIPPED with the reason), and `deliver` sends through `server/integrations/messaging.ts` (SMTP / Meta WhatsApp / sandbox; `MESSAGING_DISABLED` turns sending off). Failures retry on `RETRY_MINUTES`. Staff notifications fan out to e-mail/WhatsApp by each user's `notifyPrefs`.
+- **PDFs**: `server/pdf/any-pdf.ts` renders any document kind for sending, portal and share links. `server/print.ts` resolves the default `PrintTemplate` per group; `lib/print-template` normalises settings so a bad value cannot break a PDF.
+- **People**: `lib/people` holds the pure rules (leave days and entitlement, PF/ESI/PT/TDS, `computePay`, payroll journal lines). `server/services/people.ts` does attendance, leave and the payroll lifecycle: an approved or posted run locks that month's attendance. Salary fields are gated by `canSeeSalary` in queries and actions.
+- **Insights**: `server/queries/insights.ts` (cockpit, forecast, Customer 360, machine history). The report catalogue `server/reports/catalog.ts` is shared by the screen, the Excel route and the worker. `sensitive` reports name the hidden field they expose, and `canRunReport` checks it.
+- **Backups**: `server/services/backup.ts` runs `pg_dump -Fc` into storage (`PG_DUMP_PATH` to override) and prunes by `backupsToPrune`. Restore is a manual, confirmed `scripts/restore.sh`.
+- **Tally**: `lib/tally` maps ledger kinds to Tally groups and builds the import XML; `server/queries/tally.ts` reads posted vouchers.
+- **Jobs**: `message-dispatch` (*/2 min), `backup-nightly` (02:30), `scheduled-reports` (:05 hourly), `tender-alerts` (09:10).
+
 ## Not yet built
-- Owner cockpit trends, customer portal, HR/payroll, print designer, STERP import, Tally export (Phase 4).
 - A live GSP connection (the sandbox stands in until credentials are provided).
-- Real e-mail/WhatsApp sending (today: a wa.me link, a mailto draft and copyable reminder text).
+- Live e-mail/WhatsApp credentials: providers are wired, and the sandbox logs messages until SMTP or WhatsApp keys are set.
+- Biometric attendance import and Form 16 / statutory returns filing (payroll produces the registers only).
 - The AI assistant (Phase 5).

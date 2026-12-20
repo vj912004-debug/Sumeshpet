@@ -15,6 +15,7 @@ import { gstinCheckChar } from "../lib/gstin";
 import { seedSell } from "./seed-sell";
 import { seedRentServe } from "./seed-rent-serve";
 import { seedMakeBuyMoney } from "./seed-make-buy-money";
+import { seedPlatform } from "./seed-platform";
 
 const prisma = new PrismaClient();
 const PASSWORD = "Demo@1234";
@@ -41,6 +42,21 @@ const USERS: { key: string; name: string; email: string; branch: "VAD" | "MUM" }
 ];
 
 async function wipe() {
+  // Phase 4 tables (people, platform)
+  await prisma.payrollLine.deleteMany();
+  await prisma.payrollRun.deleteMany();
+  await prisma.leaveRequest.deleteMany();
+  await prisma.attendanceDay.deleteMany();
+  await prisma.holiday.deleteMany();
+  await prisma.employee.deleteMany();
+  await prisma.openingBill.deleteMany();
+  await prisma.tender.deleteMany();
+  await prisma.scheduledReport.deleteMany();
+  await prisma.savedFilter.deleteMany();
+  await prisma.importMapping.deleteMany();
+  await prisma.messageLog.deleteMany();
+  await prisma.messageTemplate.deleteMany();
+  await prisma.printTemplate.deleteMany();
   // Phase 3 tables (make, buy, money)
   await prisma.bankStatementLine.deleteMany();
   await prisma.bankStatement.deleteMany();
@@ -275,6 +291,9 @@ async function main() {
   // Phase 3: stock, BOMs, work orders, purchase chain, dispatch with e-invoice, receipts, bank statement
   const u = (k: string) => byEmail(`${k}@demo.sumesh.local`);
   await seedMakeBuyMoney(prisma, { company, fyId: fyCur.id, fyStart: cur.start, branchId: vad.id, users: { owner: u("owner"), production: u("production"), stores: u("stores"), purchase: u("purchase"), qc: u("qc"), accounts: u("accounts"), sales: u("sales") } });
+
+  // Phase 4: employees, attendance, leave, payroll, print formats, messaging, portal login, tenders
+  await seedPlatform(prisma, { company, fyId: fyCur.id, branchId: vad.id, users: { owner: u("owner"), accounts: u("accounts"), sales: u("sales") } });
 
   console.log(`✔ Company ${company.legalName} (${company.gstin})`);
   console.log(`✔ FY ${fyPrev.code} (closed), FY ${fyCur.code} (current)`);

@@ -1,4 +1,3 @@
-import { createContext, useContext } from "react";
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { registerFonts } from "./sales-doc-pdf";
 import type { ResolvedPrint } from "../print";
@@ -36,10 +35,7 @@ export type SimplePdfData = { title: string; docNo: string; docDate: string; wat
 
 const safe = (t: string) => t.replace(/≤/g, "<=").replace(/≥/g, ">=").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/→/g, "->");
 
-const HeaderFill = createContext("#EEF1F5");
-
-function Block({ b }: { b: PdfBlock }) {
-  const fill = useContext(HeaderFill);
+function Block({ b, fill }: { b: PdfBlock; fill: string }) {
   switch (b.kind) {
     case "parties":
       return (
@@ -132,9 +128,7 @@ export function SimplePdf({ d }: { d: SimplePdfData }) {
       <Page size={P.paper} style={pageStyle(P)} wrap>
         <Watermark text={d.watermark} print={P} />
         <Letterhead company={d.company} title={d.title} docNo={d.docNo} docDate={d.docDate} print={P} />
-        <HeaderFill.Provider value={P.tableHeaderFill}>
-          {d.blocks.map((b, i) => <Block key={i} b={b} />)}
-        </HeaderFill.Provider>
+        {d.blocks.map((b, i) => <Block key={i} b={b} fill={P.tableHeaderFill} />)}
         <PdfFooter left={`${d.title} ${d.docNo}${d.footerNote ? ` · ${d.footerNote}` : ""}`} print={P} />
       </Page>
     </Document>
